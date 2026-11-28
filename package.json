@@ -1,0 +1,133 @@
+{
+  "name": "lupa-memory",
+  "displayName": "LUPA Memory",
+  "description": "LUPA 개발자를 위한 Copilot 장기 기억과 작업 이력",
+  "version": "0.1.0",
+  "publisher": "lupa-platform",
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.148.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./src/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "prepackage": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-runtime.ps1",
+    "package": "vsce package --target win32-x64"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "lupaMemory",
+          "title": "LUPA Memory",
+          "icon": "resources/memory.svg"
+        }
+      ]
+    },
+    "views": {
+      "lupaMemory": [
+        {
+          "id": "lupaMemory.dashboard",
+          "name": "LUPA Memory"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "LUPA Memory",
+      "properties": {
+        "lupaMemory.watchFiles": {
+          "type": "boolean",
+          "default": false,
+          "description": "열린 프로젝트의 파일 경로 변경을 로컬에 기록합니다."
+        },
+        "lupaMemory.enableSemantic": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "번들된 로컬 모델로 의미 검색을 사용합니다."
+        },
+        "lupaMemory.collectGit": {
+          "type": "boolean",
+          "default": true,
+          "description": "프로젝트 동기화 시 최근 Git 커밋을 수집합니다."
+        },
+        "lupaMemory.watchExclude": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "파일 활동에서 제외할 프로젝트 상대 경로입니다."
+        },
+        "lupaMemory.retentionDays": {
+          "type": "integer",
+          "default": 30,
+          "minimum": 1,
+          "description": "파일 활동과 hook 관측의 보관 일수입니다."
+        }
+      }
+    },
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "lupaMemory",
+        "label": "LUPA Memory"
+      }
+    ],
+    "chatInstructions": [
+      {
+        "path": "./resources/instructions/lupa-memory.instructions.md"
+      }
+    ],
+    "commands": [
+      {
+        "command": "lupaMemory.enable",
+        "title": "LUPA Memory: Enable for Workspace"
+      },
+      {
+        "command": "lupaMemory.disable",
+        "title": "LUPA Memory: Disable for Workspace"
+      },
+      {
+        "command": "lupaMemory.status",
+        "title": "LUPA Memory: Show Status"
+      },
+      {
+        "command": "lupaMemory.sync",
+        "title": "LUPA Memory: Sync Project"
+      },
+      {
+        "command": "lupaMemory.dashboard",
+        "title": "LUPA Memory: Show Dashboard"
+      },
+      {
+        "command": "lupaMemory.continue",
+        "title": "LUPA Memory: Continue Previous Work"
+      },
+      {
+        "command": "lupaMemory.saveCheckpoint",
+        "title": "LUPA Memory: Save Checkpoint"
+      },
+      {
+        "command": "lupaMemory.manage",
+        "title": "LUPA Memory: Manage Memories"
+      },
+      {
+        "command": "lupaMemory.importHistory",
+        "title": "LUPA Memory: Import History"
+      }
+    ]
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@modelcontextprotocol/sdk": "^1.27.1",
+    "better-sqlite3": "^12.11.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.7.1"
+  }
+}

@@ -1,0 +1,54 @@
+'use strict';
+
+const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
+const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
+const { z } = require('zod');
+const core = require('./core');
+
+async function main() {
+  if (!process.env.LUPA_MEMORY_DB || !process.env.LUPA_MEMORY_PROJECT) throw new Error('프로젝트와 데이터베이스 설정이 필요합니다.');
+  const db = core.open(process.env.LUPA_MEMORY_DB);
+  let semantic;
+  try { semantic = require('./semantic').createSemantic(db,process.env.LUPA_MEMORY_PROJECT,process.env.LUPA_MEMORY_MODEL); }
+  catch (error) { console.error(`LUPA Memory model: ${error.message}`); semantic = require('./semantic').createSemantic(db,process.env.LUPA_MEMORY_PROJECT); }
+  semantic.schedule();
+  const server = new McpServer({ name: 'lupaMemory', version: '0.1.0' });
+  const projectId = z.string().uuid();
+  const array = z.array(z.unknown()).optional();
+  function handle(fn) {
+    return async args => {
+      try {
+        if (args.project_id !== process.env.LUPA_MEMORY_PROJECT) throw new core.MemoryError('PROJECT_NOT_ENABLED', '현재 워크스페이스의 프로젝트가 아닙니다.');
+        const result = await fn(args);
+        return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
+      } catch (error) {
+        return { isError: true, content: [{ type: 'text', text: JSON.stringify({ code:error.code || 'STORAGE_UNAVAILABLE', message:error.message }) }] };
+      }
+    };
+  }
+  server.registerTool('get_context', { description:'활성 사용자 지시와 프로젝트 작업 이력을 조회합니다.', inputSchema:{ project_id:projectId, task_hint:z.string().optional() } }, handle(args => core.context(db,args.project_id,args.task_hint)));
+  server.registerTool('search_history', { description:'이슈 키, 작업 내용 또는 파일 경로로 체크포인트를 검색합니다.', inputSchema:{ project_id:projectId, query:z.string().min(1), issue_key:z.string().optional(), limit:z.number().int().min(1).max(50).optional() } }, handle(async args => {
+    const found=core.search(db,args);
+    semantic.schedule();
+    const semanticHits=await semantic.search(args.query);
+    if (semanticHits.length) {
+      const ids=new Set(found.results.map(row=>row.id));
+      for (const hit of semanticHits.filter(hit=>hit.type==='checkpoint' && hit.score>=0.35 && !ids.has(hit.id))) {
+        const row=db.prepare('SELECT c.*,w.issue_key,w.title,w.status,w.due_at FROM checkpoints c JOIN work_items w ON w.id=c.work_item_id WHERE c.id=? AND c.project_id=?').get(hit.id,args.project_id);
+        if(row) found.results.push({...row,semantic_score:hit.score});
+      }
+      for (const hit of semanticHits.filter(hit=>hit.type==='memory' && hit.score>=0.35 && !ids.has(hit.id))) {
+        const stamp=new Date().toISOString();
+        const row=db.prepare("SELECT * FROM memories WHERE id=? AND status='active' AND (project_id=? OR scope='user') AND (valid_from IS NULL OR valid_from<=?) AND (expires_at IS NULL OR expires_at>?)").get(hit.id,args.project_id,stamp,stamp);
+        if(row) found.results.push({...row,record_type:'memory',semantic_score:hit.score});
+      }
+      found.results=found.results.slice(0,args.limit || 10);
+      found.mode='exact/fts5/semantic';
+    }
+    return found;
+  }));
+  server.registerTool('remember', { description:'사용자의 선호 또는 유효기간이 있는 지시를 저장합니다.', inputSchema:{ project_id:projectId, kind:z.enum(['preference','instruction']), text:z.string().min(1), scope:z.enum(['user','project']), source_type:z.enum(['explicit','inferred']), session_id:z.string().uuid().optional(), valid_from:z.string().optional(), expires_at:z.string().optional(), supersedes_id:z.string().uuid().optional() } }, handle(args => { const result=core.remember(db,args); semantic.schedule(); return result; }));
+  server.registerTool('save_checkpoint', { description:'작업의 결정, 검증과 다음 단계를 저장합니다. 같은 저장 요청의 재시도에는 같은 idempotency_key를 사용합니다.', inputSchema:{ project_id:projectId, work_item_id:z.string().uuid().optional(), issue_key:z.string().optional(), title:z.string().optional(), session_id:z.string().uuid(), summary:z.string().min(1), decisions:array, files:array, verification:array, next_steps:array, idempotency_key:z.string().uuid(), due_at:z.string().nullable().optional(), status:z.enum(['open','in_progress','done']).optional() } }, handle(args => { const result=core.checkpoint(db,args); semantic.schedule(); return result; }));
+  await server.connect(new StdioServerTransport());
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });
