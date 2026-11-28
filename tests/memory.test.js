@@ -116,6 +116,30 @@ test('두 프로세스가 새 데이터베이스를 동시에 열어도 프로�
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
 
+test('대시보드는 유효한 기억과 미완료 작업을 정확한 범위에서 집계한다', () => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lupa-dashboard-'));
+  const root=path.join(dir,'project'), otherRoot=path.join(dir,'other');
+  fs.mkdirSync(root); fs.mkdirSync(otherRoot);
+  const file=path.join(dir,'memory.sqlite'), db=core.open(file);
+  const p=core.enable(db,root), other=core.enable(db,otherRoot), session=core.startSession(db,p.id,'dashboard-test');
+  try {
+    core.remember(db,{project_id:p.id,scope:'user',kind:'preference',source_type:'explicit',text:'사용자 선호'});
+    core.remember(db,{project_id:p.id,scope:'project',kind:'instruction',source_type:'explicit',text:'만료된 지시',expires_at:'2020-01-01T00:00:00Z'});
+    core.remember(db,{project_id:p.id,scope:'project',kind:'preference',source_type:'inferred',text:'검토 필요'});
+    core.remember(db,{project_id:other.id,scope:'project',kind:'instruction',source_type:'explicit',text:'다른 프로젝트'});
+    core.checkpoint(db,{project_id:p.id,session_id:session.id,issue_key:'LUPA-217',title:'대시보드 작업',summary:'작업 요약',due_at:'2020-01-01T00:00:00Z',idempotency_key:crypto.randomUUID()});
+    const child=spawnSync(process.execPath,[path.join(__dirname,'..','src','cli.js'),'dashboard'],{input:JSON.stringify({project_id:p.id}),encoding:'utf8',env:{...process.env,LUPA_MEMORY_DB:file}});
+    assert.equal(child.status,0,child.stderr);
+    const result=JSON.parse(child.stdout);
+    assert.equal(result.counts.active_memories,1);
+    assert.equal(result.counts.pending_memories,1);
+    assert.equal(result.counts.open_work,1);
+    assert.equal(result.counts.overdue_work,1);
+    assert.equal(result.checkpoints[0].summary,'작업 요약');
+    assert.equal(result.memories.some(item=>item.text==='다른 프로젝트'),false);
+  } finally { db.close(); fs.rmSync(dir,{recursive:true,force:true}); }
+});
+
 test('MCP stdio 도구 호출과 프로젝트 경계', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'lupa-mcp-'));
   const root = path.join(dir,'workspace'); fs.mkdirSync(root);

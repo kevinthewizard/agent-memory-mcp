@@ -2,7 +2,7 @@
 
 VS Code Copilot을 위한 로컬 작업 이력과 사용자 기억 확장입니다. Windows x64와 VS Code 1.148을 대상으로 합니다.
 
-명령 팔레트에서 `LUPA Memory: Enable for Workspace`를 실행하고 새 Copilot 세션을 시작하세요. `LUPA Memory: Show Status`에서 프로젝트와 저장 경로를 확인할 수 있습니다. `Manage Memories`, `Save Checkpoint`, `Continue Previous Work`, `Sync Project` 명령을 제공합니다.
+명령 팔레트에서 `LUPA Memory: Enable for Workspace`를 실행하고 새 Copilot 세션을 시작하세요. `LUPA Memory: Show Dashboard`에서 기억, 작업, 체크포인트와 최근 활동을 확인할 수 있습니다. 대시보드의 새로고침과 기억 관리 버튼을 이용할 수 있으며, 저장소가 변경되면 열린 대시보드가 갱신됩니다. `LUPA Memory: Show Status`에서 프로젝트와 저장 경로를 확인할 수 있습니다. `Manage Memories`, `Save Checkpoint`, `Continue Previous Work`, `Sync Project` 명령을 제공합니다.
 
 Copilot 세션에서 MCP 서버 `lupaMemory`와 확장 지침이 활성화되어 있어야 합니다. 도구 목록을 제한하는 커스텀 에이전트에는 `lupaMemory/*`를 추가하세요. 기억과 작업 기록은 사용자 홈의 `.lupa-memory`에 저장됩니다. Copilot에 제공된 기억은 모델 요청의 컨텍스트에 포함됩니다.
 

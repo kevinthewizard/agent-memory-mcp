@@ -6,10 +6,16 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
+const { dashboardHtml } = require('./dashboard');
 
 let runtime, database, activeProject, output;
 const changes = new vscode.EventEmitter();
+const treeChanges = new vscode.EventEmitter();
 let watcher;
+let dashboardPanel;
+let dashboardTimer;
+let dashboardRequest = 0;
+let dashboardLastData;
 const fileTimers = new Map();
 
 function invoke(command, input) {
@@ -53,8 +59,11 @@ function installHooks() {
 async function refresh() {
   const previous = activeProject?.id;
   try { activeProject = await invoke('find',{root:root()}); } catch { activeProject = null; }
-  if (previous !== activeProject?.id) configureWatcher();
-  changes.fire();
+  if (previous !== activeProject?.id) {
+    configureWatcher();
+    changes.fire();
+    treeChanges.fire();
+  }
 }
 function configureWatcher() {
   if (watcher) watcher.dispose();
@@ -87,6 +96,46 @@ async function showDocument(title,value) {
   const doc = await vscode.workspace.openTextDocument({ language:'json', content:JSON.stringify(value,null,2) });
   await vscode.window.showTextDocument(doc,{preview:true});
 }
+async function updateDashboard(force = false) {
+  const panel = dashboardPanel;
+  if (!panel) return;
+  const request = ++dashboardRequest;
+  try {
+    const p = await requireProject();
+    const data = await invoke('dashboard',{project_id:p.id});
+    if (panel === dashboardPanel && request === dashboardRequest) {
+      const snapshot = JSON.stringify({project:p,data});
+      if (force || snapshot !== dashboardLastData) {
+        dashboardLastData = snapshot;
+        treeChanges.fire();
+        await panel.webview.postMessage({type:'data',data:{...data,project:p,updated_at:new Date().toISOString()}});
+      }
+    }
+  } catch (error) {
+    if (panel === dashboardPanel && request === dashboardRequest) {
+      dashboardLastData = undefined;
+      await panel.webview.postMessage({type:'error',message:error.message});
+    }
+  }
+}
+function openDashboard(context) {
+  if (dashboardPanel) { dashboardPanel.reveal(vscode.ViewColumn.One); return; }
+  const panel = vscode.window.createWebviewPanel('lupaMemoryDashboard','LUPA Memory',vscode.ViewColumn.One,{
+    enableScripts:true,
+    retainContextWhenHidden:true,
+    localResourceRoots:[vscode.Uri.joinPath(context.extensionUri,'resources')]
+  });
+  dashboardPanel = panel;
+  panel.webview.onDidReceiveMessage(async message => {
+    if (message.command === 'ready' || message.command === 'refresh') { await updateDashboard(true); return; }
+    const command = {manage:'lupaMemory.manage',save:'lupaMemory.saveCheckpoint'}[message.command];
+    if (command) { await vscode.commands.executeCommand(command); await updateDashboard(); }
+  },null,context.subscriptions);
+  panel.onDidChangeViewState(event => { if (event.webviewPanel.visible) void updateDashboard(true); },null,context.subscriptions);
+  panel.onDidDispose(() => { if (dashboardPanel === panel) { dashboardPanel=undefined; dashboardRequest++; dashboardLastData=undefined; clearInterval(dashboardTimer); } },null,context.subscriptions);
+  panel.webview.html = dashboardHtml(panel.webview,context.extensionUri);
+  dashboardTimer = setInterval(() => { if (dashboardPanel?.visible) void updateDashboard(); },5000);
+}
 function syncOptions() {
   const settings=vscode.workspace.getConfiguration('lupaMemory');
   return {root:root(),collect_git:settings.get('collectGit'),retention_days:settings.get('retentionDays')};
@@ -94,7 +143,7 @@ function syncOptions() {
 
 async function activate(context) {
   output = vscode.window.createOutputChannel('LUPA Memory');
-  context.subscriptions.push(output, changes);
+  context.subscriptions.push(output, changes, treeChanges);
   const dataRoot = process.env.LUPA_MEMORY_HOME || path.join(os.homedir(),'.lupa-memory');
   database = path.join(dataRoot,'memory','memory.sqlite');
   const version = context.extension.packageJSON.version;
@@ -115,7 +164,7 @@ async function activate(context) {
   });
   context.subscriptions.push(provider);
   const tree = {
-    onDidChangeTreeData: changes.event,
+    onDidChangeTreeData: treeChanges.event,
     getTreeItem(element) { return element; },
     async getChildren(element) {
       if (!activeProject) return [new vscode.TreeItem('워크스페이스를 활성화하세요.')];
@@ -141,6 +190,7 @@ async function activate(context) {
     await invoke('sync',syncOptions());
     configureWatcher();
     changes.fire();
+    treeChanges.fire();
     vscode.window.showInformationMessage('LUPA Memory를 활성화했습니다. 새 Copilot 세션에서 사용할 수 있습니다.');
   });
   command('disable',async () => {
@@ -151,7 +201,7 @@ async function activate(context) {
   });
   command('status',async () => { const p=await requireProject(); await showDocument('LUPA Memory 상태',{project:p,database,hook:hookPath(),search:'exact/fts5',semantic_model:vscode.workspace.getConfiguration('lupaMemory').get('enableSemantic') ? 'bundled (loading or ready)' : 'disabled',runtime:runtime.node}); });
   command('sync',async () => { await requireProject(); await showDocument('프로젝트 상태',await invoke('sync',syncOptions())); });
-  command('dashboard',async () => { const p=await requireProject(); await showDocument('LUPA Memory',await invoke('dashboard',{project_id:p.id})); });
+  command('dashboard',async () => { await requireProject(); openDashboard(context); });
   command('continue',async () => { const p=await requireProject(); const query=await vscode.window.showInputBox({prompt:'이슈 키 또는 검색어 (선택 사항)'}); if(query === undefined)return; await showDocument('LUPA Memory',await invoke('context',{project_id:p.id,query})); });
   command('saveCheckpoint',async () => {
     const p=await requireProject();
@@ -195,10 +245,11 @@ async function activate(context) {
     const result=await invoke('import',{project_id:p.id,content_hash,title,summary});
     vscode.window.showInformationMessage(result.repeated ? '이미 가져온 이력입니다.' : '이력을 저장했습니다.');
   });
-  context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(refresh));
+  context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(async () => { await refresh(); if (dashboardPanel) await updateDashboard(); }));
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => { if(e.affectsConfiguration('lupaMemory.watchFiles') || e.affectsConfiguration('lupaMemory.watchExclude')) configureWatcher(); if(e.affectsConfiguration('lupaMemory.enableSemantic')) changes.fire(); }));
-  context.subscriptions.push({dispose:() => { if(watcher) watcher.dispose(); for(const timer of fileTimers.values()) clearTimeout(timer); }});
+  context.subscriptions.push({dispose:() => { if(watcher) watcher.dispose(); clearInterval(dashboardTimer); for(const timer of fileTimers.values()) clearTimeout(timer); }});
   await refresh();
+  if (activeProject && fs.existsSync(hookPath()) && ownsHook(hookPath())) installHooks();
 }
 function deactivate() {}
 module.exports = { activate, deactivate };

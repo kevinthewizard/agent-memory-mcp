@@ -2,7 +2,7 @@
   "name": "lupa-memory",
   "displayName": "LUPA Memory",
   "description": "LUPA 개발자를 위한 Copilot 장기 기억과 작업 이력",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "lupa-platform",
   "license": "UNLICENSED",
   "engines": {
@@ -59,7 +59,9 @@
         },
         "lupaMemory.watchExclude": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "description": "파일 활동에서 제외할 프로젝트 상대 경로입니다."
         },
@@ -128,6 +130,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@vscode/vsce": "^3.7.1"
+    "@vscode/vsce": "^3.7.1",
+    "jsdom": "^29.1.1"
   }
 }
