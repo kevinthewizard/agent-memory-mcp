@@ -107,13 +107,22 @@ test('두 프로세스가 새 데이터베이스를 동시에 열어도 프로�
     child.on('error',reject); child.on('close',code=>code===0?resolve(JSON.parse(output)):reject(new Error(error)));
     child.stdin.end(JSON.stringify({root}));
   });
+  let db;
   try {
     const [first,second]=await Promise.all([run(),run()]);
     assert.equal(first.id,second.id);
-    const db=core.open(file);
+    db=core.open(file);
     assert.equal(db.prepare('SELECT count(*) AS n FROM projects').get().n,1);
-    db.close();
-  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+  } finally {
+    if (db) db.close();
+    for (let attempt=0; attempt<20; attempt++) {
+      try { fs.rmSync(dir,{recursive:true,force:true}); break; }
+      catch (error) {
+        if (error.code !== 'EBUSY' && error.code !== 'EPERM') throw error;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,50);
+      }
+    }
+  }
 });
 
 test('대시보드는 유효한 기억과 미완료 작업을 정확한 범위에서 집계한다', () => {
