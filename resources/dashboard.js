@@ -49,7 +49,7 @@ function render(data) {
     const meta=[item.scope === 'user' ? 'User' : 'Project',item.kind === 'preference' ? 'Preference' : 'Instruction',item.expires_at ? `Expires ${date(item.expires_at)}` : ''].filter(Boolean).join(' · ');
     return row(item.text,label,meta,'',item.status === 'pending_review');
   }),'No memories saved.');
-  const activities=[...sessions.map(item=>({time:item.started_at,title:'Session started',detail:item.end_reason ? `Ended · ${item.end_reason}` : 'In progress'})),...commits.map(item=>({time:item.committed_at,title:item.subject,detail:item.commit_hash.slice(0,8)})),...observations.filter(item=>item.event_type !== 'agentStop').map(item=>({time:item.observed_at,title:item.event_type.startsWith('file:') ? 'File changed' : 'Session activity',detail:item.event_type}))].sort((a,b)=>String(b.time).localeCompare(String(a.time))).slice(0,7);
+  const activities=[...commits.map(item=>({time:item.committed_at,title:item.subject,detail:item.commit_hash.slice(0,8)})),...observations.filter(item=>item.event_type !== 'agentStop').map(item=>({time:item.observed_at,title:item.event_type.startsWith('file:') ? 'File changed' : 'Session activity',detail:item.event_type}))].sort((a,b)=>String(b.time).localeCompare(String(a.time))).slice(0,7);
   fill('activity-list',activities.map(item=>row(item.title,'',date(item.time),item.detail)),'No activity recorded.');
   text(byId('updated'),date(data.updated_at));
   byId('notice').hidden=true;
