@@ -9,3 +9,14 @@ runtime/model/**
 node_modules/**
 !/runtime/node_modules/**
 **/*.map
+runtime/node_modules/**/*.d.ts
+runtime/node_modules/**/*.d.mts
+runtime/node_modules/**/*.d.cts
+runtime/node_modules/**/*.ts
+runtime/node_modules/**/src/**
+runtime/node_modules/**/test/**
+runtime/node_modules/**/tests/**
+runtime/node_modules/**/docs/**
+runtime/node_modules/**/examples/**
+runtime/node_modules/**/README*
+runtime/node_modules/**/CHANGELOG*
