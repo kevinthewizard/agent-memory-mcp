@@ -88,6 +88,8 @@ function validDate(value) {
 function remember(db, input) {
   project(db, input.project_id);
   if (!['user','project'].includes(input.scope) || !['preference','instruction'].includes(input.kind) || !['explicit','inferred'].includes(input.source_type) || typeof input.text !== 'string' || !input.text.trim()) throw new MemoryError('INVALID_INPUT', 'Invalid memory scope, kind, source, or text.');
+  if (input.expires_at == null || input.expires_at === '') delete input.expires_at;
+  if (input.valid_from == null || input.valid_from === '') delete input.valid_from;
   const start = validDate(input.valid_from), end = validDate(input.expires_at);
   if (start && end && start >= end) throw new MemoryError('INVALID_INPUT', 'Expiration must be after the start time.');
   return db.transaction(() => {

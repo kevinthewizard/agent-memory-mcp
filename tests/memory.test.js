@@ -11,6 +11,18 @@ const core = require('../src/core');
 const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { StdioClientTransport } = require('@modelcontextprotocol/sdk/client/stdio.js');
 
+test('remember는 expires_at와 valid_from의 null 또는 빈 값을 저장하지 않는다', () => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agent-empty-expiration-'));
+  let db=core.open(path.join(dir,'memory.sqlite'));
+  try {
+    const project=core.enable(db,dir);
+    const saved=core.remember(db,{project_id:project.id,kind:'preference',scope:'user',source_type:'explicit',text:'장기 선호',expires_at:null,valid_from:''});
+    const memory=db.prepare('SELECT expires_at,valid_from FROM memories WHERE id=?').get(saved.id);
+    assert.equal(memory.expires_at,null);
+    assert.equal(memory.valid_from,null);
+  } finally { db.close(); fs.rmSync(dir,{recursive:true,force:true}); }
+});
+
 test('세션 간 기억, 만료, 작업 검색과 멱등 저장', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'agent-test-'));
   const root = path.join(dir,'project'); fs.mkdirSync(root);
@@ -171,6 +183,8 @@ test('MCP stdio 도구 호출과 프로젝트 경계', async () => {
     assert.deepEqual(tools.tools.map(item=>item.name).sort(),['get_context','remember','save_checkpoint','search_history']);
     const stored = await client.callTool({name:'remember',arguments:{project_id:p.id,scope:'project',kind:'preference',source_type:'explicit',text:'한국어 사용'}});
     assert.equal(stored.isError,undefined);
+    const durable = await client.callTool({name:'remember',arguments:{project_id:p.id,scope:'project',kind:'preference',source_type:'explicit',text:'영구 선호',expires_at:null,valid_from:''}});
+    assert.equal(durable.isError,undefined);
     const context = await client.callTool({name:'get_context',arguments:{project_id:p.id}});
     assert.match(context.content[0].text,/한국어 사용/);
     const denied = await client.callTool({name:'get_context',arguments:{project_id:crypto.randomUUID()}});
