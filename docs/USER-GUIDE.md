@@ -109,6 +109,17 @@ The extension manages a Copilot hook configuration at `$COPILOT_HOME/hooks/agent
 
 To remove all stored data, back up it if needed and then delete `~/.agent-memory` or the directory selected by `AGENT_MEMORY_HOME`.
 
+## Publishing and CI
+
+The GitHub Actions `Release` workflow builds both Windows x64 and Linux x64 VSIX packages and publishes them when a `v*` tag is pushed.
+
+1. Register the Marketplace publisher as **Kevin Seo** and obtain its Publisher ID.
+2. Set the `package.json` `publisher` field to that exact Publisher ID.
+3. Add a GitHub repository secret named `VSCE_PAT` containing a valid VS Code Marketplace Personal Access Token.
+4. Push a tag such as `v0.9.0`.
+
+The workflow also supports **Run workflow** for a manual build. Publishing is skipped unless the workflow input is enabled.
+
 ## Troubleshooting
 
 ### The MCP server is missing

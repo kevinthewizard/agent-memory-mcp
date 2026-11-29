@@ -3,8 +3,10 @@
   "displayName": "Agent Memory MCP",
   "description": "Local long-term memory and work history for AI agents in VS Code.",
   "version": "0.9.0",
-  "publisher": "agent-memory",
+  "publisher": "KevinSeo",
+  "author": "Kevin Seo",
   "license": "MIT",
+  "icon": "resources/icon.png",
   "engines": {
     "vscode": "^1.148.0"
   },
@@ -47,18 +49,18 @@
         "agentMemory.watchFiles": {
           "type": "boolean",
           "default": false,
-          "description": "열린 프로젝트의 파일 경로 변경을 로컬에 기록합니다."
+          "description": "Record file path changes in open projects locally."
         },
         "agentMemory.enableSemantic": {
           "type": "boolean",
           "default": false,
           "scope": "machine",
-          "description": "번들된 로컬 모델로 의미 검색을 사용합니다."
+          "description": "Use the bundled local model for semantic search."
         },
         "agentMemory.collectGit": {
           "type": "boolean",
           "default": true,
-          "description": "프로젝트 동기화 시 최근 Git 커밋을 수집합니다."
+          "description": "Collect recent Git commits when synchronizing the project."
         },
         "agentMemory.watchExclude": {
           "type": "array",
@@ -66,13 +68,13 @@
             "type": "string"
           },
           "default": [],
-          "description": "파일 활동에서 제외할 프로젝트 상대 경로입니다."
+          "description": "Project-relative paths to exclude from file activity."
         },
         "agentMemory.retentionDays": {
           "type": "integer",
           "default": 30,
           "minimum": 1,
-          "description": "파일 활동과 hook 관측의 보관 일수입니다."
+          "description": "Retention period in days for file activity and hook observations."
         }
       }
     },

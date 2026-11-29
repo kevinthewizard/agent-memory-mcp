@@ -28,7 +28,7 @@ test('세션 간 기억, 만료, 작업 검색과 멱등 저장', () => {
     const input = {project_id:project.id,session_id:session.id,issue_key:'AGENT-217',title:'VESTA 문제',summary:'검증 완료',decisions:['원인 확인'],files:['src/main.c'],next_steps:['실기기 테스트'],due_at:'2020-01-01T00:00:00+09:00',idempotency_key:crypto.randomUUID()};
     const saved = core.checkpoint(db,input);
     assert.equal(core.checkpoint(db,input).id,saved.id);
-    assert.throws(()=>core.checkpoint(db,{...input,summary:'변경'}),/멱등 키/);
+    assert.throws(()=>core.checkpoint(db,{...input,summary:'변경'}),/idempotency key/);
     db.close(); db=core.open(file);
     const context = core.context(db,project.id,'AGENT-217');
     assert.deepEqual(context.memories.map(m=>m.text),['한국어로 답변']);

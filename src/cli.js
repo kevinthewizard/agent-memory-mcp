@@ -9,7 +9,7 @@ const core = require('./core');
 function readInput() { const value = fs.readFileSync(0,'utf8'); return value ? JSON.parse(value) : {}; }
 function sync(db, root, collectGit = true, retentionDays = 30) {
   const p = core.findByCwd(db, root);
-  if (!p) throw new core.MemoryError('PROJECT_NOT_ENABLED', '먼저 워크스페이스를 활성화하세요.');
+  if (!p) throw new core.MemoryError('PROJECT_NOT_ENABLED', 'Enable the workspace first.');
   const stamp = core.now();
   const ignored = new Set(['.git','node_modules','dist','build','.next','coverage']);
   const dirs = fs.readdirSync(root,{withFileTypes:true}).filter(e => e.isDirectory() && !ignored.has(e.name)).map(e => e.name).sort();
@@ -30,7 +30,7 @@ function sync(db, root, collectGit = true, retentionDays = 30) {
   for (const line of log.split(/\r?\n/)) {
     const [hash,date,...title] = line.split('\t');
     if (!/^[a-f0-9]{40,64}$/i.test(hash || '') || !date) continue;
-    const subject = title.join(' ').replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g,'[이메일]').replace(/(?:token|password|secret|api[_-]?key)\s*[:=]\s*\S+/gi,'[민감 정보]');
+    const subject = title.join(' ').replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g,'[email]').replace(/(?:token|password|secret|api[_-]?key)\s*[:=]\s*\S+/gi,'[sensitive]');
     let files = [];
     try { files = execFileSync('git',['-C',root,'diff-tree','--root','--no-commit-id','--name-only','-r','-z',hash],{encoding:'utf8',timeout:5000,windowsHide:true}).split('\0').filter(Boolean).slice(0,200); } catch {}
     records.push([p.id,hash,date,subject,JSON.stringify(files),stamp]);
@@ -61,7 +61,7 @@ function main() {
     }
     case 'import': {
       core.project(db,args.project_id);
-      if (!args.content_hash || !args.summary || !args.title) throw new core.MemoryError('INVALID_INPUT','가져오기 내용이 필요합니다.');
+      if (!args.content_hash || !args.summary || !args.title) throw new core.MemoryError('INVALID_INPUT','Import content, summary, and title are required.');
       result = db.transaction(() => {
         const existing = db.prepare('SELECT checkpoint_id FROM import_sources WHERE project_id=? AND content_hash=?').get(args.project_id,args.content_hash);
         if (existing) return {id:existing.checkpoint_id,repeated:true};
@@ -74,7 +74,7 @@ function main() {
     }
     case 'fileEvent': {
       const p=core.project(db,args.project_id);
-      if (!args.relative_path || path.isAbsolute(args.relative_path) || args.relative_path.split(/[\\/]/).includes('..')) throw new core.MemoryError('INVALID_INPUT','잘못된 경로입니다.');
+      if (!args.relative_path || path.isAbsolute(args.relative_path) || args.relative_path.split(/[\\/]/).includes('..')) throw new core.MemoryError('INVALID_INPUT','Invalid relative path.');
       db.prepare('INSERT INTO observations VALUES(?,?,?,?,?,?,?,?,?)').run(core.id(),p.id,null,'file:'+args.type,core.now(),null,null,JSON.stringify([args.relative_path]),null);
       result = {ok:true}; break;
     }
@@ -102,14 +102,14 @@ function main() {
     case 'edit': {
       core.project(db,args.project_id);
       const m = db.prepare("SELECT * FROM memories WHERE id=? AND (project_id=? OR scope='user') AND status!='deleted'").get(args.id,args.project_id);
-      if (!m) throw new core.MemoryError('NOT_FOUND','기억을 찾을 수 없습니다.');
+      if (!m) throw new core.MemoryError('NOT_FOUND','Memory not found.');
       db.transaction(() => {
         const text = args.text === undefined ? m.text : args.text.trim();
-        if (!text) throw new core.MemoryError('INVALID_INPUT','내용이 필요합니다.');
+        if (!text) throw new core.MemoryError('INVALID_INPUT','Memory text is required.');
         const status = args.status || m.status;
-        if (!['active','pending_review','superseded','deleted'].includes(status)) throw new core.MemoryError('INVALID_INPUT','상태가 올바르지 않습니다.');
+        if (!['active','pending_review','superseded','deleted'].includes(status)) throw new core.MemoryError('INVALID_INPUT','Invalid memory status.');
         const expires = args.expires_at === undefined ? m.expires_at : core.validDate(args.expires_at);
-        if (expires && m.valid_from && expires <= m.valid_from) throw new core.MemoryError('INVALID_INPUT','만료 시각은 시작 시각보다 뒤여야 합니다.');
+        if (expires && m.valid_from && expires <= m.valid_from) throw new core.MemoryError('INVALID_INPUT','Expiration must be after the start time.');
         if (status === 'active' && m.status === 'pending_review' && m.supersedes_id) {
           db.prepare("UPDATE memories SET status='superseded',updated_at=? WHERE id=?").run(core.now(),m.supersedes_id);
           db.prepare('DELETE FROM memory_fts WHERE id=?').run(m.supersedes_id);
@@ -131,7 +131,7 @@ function main() {
       core.project(db,args.project_id);
       db.transaction(() => {
         const m = db.prepare("SELECT id FROM memories WHERE id=? AND (project_id=? OR scope='user')").get(args.id,args.project_id);
-        if (!m) throw new core.MemoryError('NOT_FOUND','기억을 찾을 수 없습니다.');
+        if (!m) throw new core.MemoryError('NOT_FOUND','Memory not found.');
         db.prepare('UPDATE memories SET supersedes_id=NULL WHERE supersedes_id=?').run(m.id);
         db.prepare('DELETE FROM memory_fts WHERE id=?').run(m.id);
         db.prepare("DELETE FROM embeddings WHERE record_type='memory' AND record_id=?").run(m.id);
@@ -139,7 +139,7 @@ function main() {
       })();
       result = { ok:true }; break;
     }
-    default: throw new core.MemoryError('INVALID_INPUT','알 수 없는 명령입니다.');
+    default: throw new core.MemoryError('INVALID_INPUT','Unknown command.');
   }
   db.close();
   process.stdout.write(JSON.stringify(result));

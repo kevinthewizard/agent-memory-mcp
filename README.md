@@ -29,7 +29,7 @@ Checkpoints, preferences, project paths, session observations and, by default, r
 
 Build on the target OS with Node.js 22.15.1, npm, and the prerequisites for native Node modules. Linux requires `tar` and glibc. Run `npm ci`, `npm test`, `node scripts/prepare-runtime.js`, and `npx vsce package --target win32-x64` on Windows or `npx vsce package --target linux-x64` on Linux. Runtime preparation downloads pinned Node and model files and verifies their SHA-256 hashes. Native dependencies must be installed on the same OS and architecture as the VSIX target. The VSIX contains platform-specific native code and is not universal.
 
-The publisher ID in `package.json` is a placeholder: replace it with your registered Marketplace publisher before publishing. Review third-party package and bundled runtime/model licenses for the release and test the VSIX on a clean target machine with a real Copilot tool call. See [VS Code publishing documentation](https://code.visualstudio.com/api/working-with-extensions/publishing-extension).
+The extension package is published by Kevin Seo (`KevinSeo`). Review third-party package and bundled runtime/model licenses for the release and test the VSIX on a clean target machine with a real Copilot tool call. See [VS Code publishing documentation](https://code.visualstudio.com/api/working-with-extensions/publishing-extension).
 
 ## License
 

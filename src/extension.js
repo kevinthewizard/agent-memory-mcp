@@ -62,7 +62,7 @@ function invoke(command, input) {
 }
 function root() {
   const folders = vscode.workspace.workspaceFolders || [];
-  if (folders.length !== 1 || folders[0].uri.scheme !== 'file') throw new Error('로컬 폴더 하나를 열어 주세요.');
+  if (folders.length !== 1 || folders[0].uri.scheme !== 'file') throw new Error('Open exactly one local folder.');
   return folders[0].uri.fsPath;
 }
 function hookPath() { return path.join(process.env.COPILOT_HOME || path.join(os.homedir(),'.copilot'),'hooks','agent-memory.json'); }
@@ -75,7 +75,7 @@ function ownsHook(configPath) {
 function installHooks() {
   const configPath = hookPath();
   fs.mkdirSync(path.dirname(configPath),{recursive:true});
-  if (fs.existsSync(configPath) && !ownsHook(configPath)) throw new Error(`기존 hook 설정을 확인하세요: ${configPath}`);
+  if (fs.existsSync(configPath) && !ownsHook(configPath)) throw new Error(`Review the existing hook configuration: ${configPath}`);
   const hooks = {};
   for (const event of ['sessionStart','agentStop','preCompact','sessionEnd']) {
     const quote = value => `'${value.replace(/'/g, `'"'"'`)}'`;
@@ -118,7 +118,7 @@ function configureWatcher() {
 }
 async function requireProject() {
   await refresh();
-  if (!activeProject) throw new Error('Agent Memory MCP: Enable for Workspace를 먼저 실행하세요.');
+  if (!activeProject) throw new Error('Agent Memory MCP: Run Enable for Workspace first.');
   return activeProject;
 }
 async function showDocument(title,value) {
@@ -194,7 +194,7 @@ async function activate(context) {
       semanticModel = await ensureSemanticModel(path.join(runtimeRoot,'model'));
     } catch (error) {
       output.appendLine(`Semantic model unavailable: ${error.message}`);
-      vscode.window.showWarningMessage('Agent Memory MCP: 의미 검색 모델을 준비하지 못했습니다. 정확/FTS 검색은 계속 사용할 수 있습니다.');
+      vscode.window.showWarningMessage('Agent Memory MCP: The semantic model could not be prepared. Exact and FTS5 search remain available.');
     }
   }
   const provider = vscode.lm.registerMcpServerDefinitionProvider('agentMemory',{
@@ -206,10 +206,10 @@ async function activate(context) {
     onDidChangeTreeData: treeChanges.event,
     getTreeItem(element) { return element; },
     async getChildren(element) {
-      if (!activeProject) return [new vscode.TreeItem('워크스페이스를 활성화하세요.')];
-      if (!element) return ['작업','세션','파일 활동','커밋'].map(label => new vscode.TreeItem(label,vscode.TreeItemCollapsibleState.Collapsed));
+      if (!activeProject) return [new vscode.TreeItem('Enable the workspace.')];
+      if (!element) return ['Work','Sessions','File Activity','Commits'].map(label => new vscode.TreeItem(label,vscode.TreeItemCollapsibleState.Collapsed));
       const data = await invoke('dashboard',{project_id:activeProject.id});
-      const rows = { '작업':data.work_items, '세션':data.sessions, '파일 활동':data.observations, '커밋':data.commits }[element.label] || [];
+      const rows = { 'Work':data.work_items, 'Sessions':data.sessions, 'File Activity':data.observations, 'Commits':data.commits }[element.label] || [];
       return rows.map(row => {
         const item = new vscode.TreeItem(row.title || row.event_type || row.subject || row.harness_session_id);
         item.description = row.status || row.observed_at || row.started_at || row.committed_at;
@@ -222,67 +222,67 @@ async function activate(context) {
   const command = (name,fn) => context.subscriptions.push(vscode.commands.registerCommand('agentMemory.'+name,async () => { try { await fn(); } catch(error) { output.appendLine(error.stack || String(error)); vscode.window.showErrorMessage(`Agent Memory MCP: ${error.message}`); } }));
   command('enable',async () => {
     const folder = root();
-    const answer = await vscode.window.showInformationMessage(`Agent Memory MCP는 ${folder}의 작업 요약과 Git 상태를 ${database}에 저장합니다.`,{modal:true},'활성화');
-    if (answer !== '활성화') return;
+    const answer = await vscode.window.showInformationMessage(`Agent Memory MCP stores task summaries and Git state for ${folder} in ${database}.`,{modal:true},'Enable');
+    if (answer !== 'Enable') return;
     installHooks();
     activeProject = await invoke('enable',{root:folder});
     await invoke('sync',syncOptions());
     configureWatcher();
     changes.fire();
     treeChanges.fire();
-    vscode.window.showInformationMessage('Agent Memory MCP를 활성화했습니다. 새 Copilot 세션에서 사용할 수 있습니다.');
+    vscode.window.showInformationMessage('Agent Memory MCP is enabled. Restart or start a new Copilot session to use it.');
   });
   command('disable',async () => {
     const result = await invoke('disable',{root:root()});
     if (!result.remaining && fs.existsSync(hookPath()) && ownsHook(hookPath())) fs.unlinkSync(hookPath());
     await refresh();
-    vscode.window.showInformationMessage('이 워크스페이스의 Agent Memory MCP를 비활성화했습니다.');
+    vscode.window.showInformationMessage('Agent Memory MCP was disabled for this workspace.');
   });
-  command('status',async () => { const p=await requireProject(); await showDocument('Agent Memory MCP 상태',{project:p,database,hook:hookPath(),search:'exact/fts5',semantic_model:semanticModel ? 'downloaded (loading or ready)' : vscode.workspace.getConfiguration('agentMemory').get('enableSemantic') ? 'download failed' : 'disabled',runtime:runtime.node}); });
-  command('sync',async () => { await requireProject(); await showDocument('프로젝트 상태',await invoke('sync',syncOptions())); });
+  command('status',async () => { const p=await requireProject(); await showDocument('Agent Memory MCP Status',{project:p,database,hook:hookPath(),search:'exact/fts5',semantic_model:semanticModel ? 'downloaded (loading or ready)' : vscode.workspace.getConfiguration('agentMemory').get('enableSemantic') ? 'download failed' : 'disabled',runtime:runtime.node}); });
+  command('sync',async () => { await requireProject(); await showDocument('Project Status',await invoke('sync',syncOptions())); });
   command('dashboard',async () => { await requireProject(); openDashboard(context); });
-  command('continue',async () => { const p=await requireProject(); const query=await vscode.window.showInputBox({prompt:'이슈 키 또는 검색어 (선택 사항)'}); if(query === undefined)return; await showDocument('Agent Memory MCP',await invoke('context',{project_id:p.id,query})); });
+  command('continue',async () => { const p=await requireProject(); const query=await vscode.window.showInputBox({prompt:'Issue key or search query (optional)'}); if(query === undefined)return; await showDocument('Agent Memory MCP',await invoke('context',{project_id:p.id,query})); });
   command('saveCheckpoint',async () => {
     const p=await requireProject();
-    const issue=await vscode.window.showInputBox({prompt:'이슈 키'}); if(!issue)return;
-    const title=await vscode.window.showInputBox({prompt:'작업 제목'}); if(!title)return;
-    const summary=await vscode.window.showInputBox({prompt:'작업 요약'}); if(!summary)return;
-    const decision=await vscode.window.showInputBox({prompt:'주요 결정 (선택 사항)'}); if(decision === undefined)return;
-    const verification=await vscode.window.showInputBox({prompt:'검증 결과 (선택 사항, 비우면 미실행으로 기록)'}); if(verification === undefined)return;
-    const next=await vscode.window.showInputBox({prompt:'다음 단계'}); if(next === undefined)return;
+    const issue=await vscode.window.showInputBox({prompt:'Issue key'}); if(!issue)return;
+    const title=await vscode.window.showInputBox({prompt:'Work title'}); if(!title)return;
+    const summary=await vscode.window.showInputBox({prompt:'Work summary'}); if(!summary)return;
+    const decision=await vscode.window.showInputBox({prompt:'Key decision (optional)'}); if(decision === undefined)return;
+    const verification=await vscode.window.showInputBox({prompt:'Verification result (optional; leave blank to record not_run)'}); if(verification === undefined)return;
+    const next=await vscode.window.showInputBox({prompt:'Next steps'}); if(next === undefined)return;
     await invoke('checkpoint',{project_id:p.id,issue_key:issue,title,summary,decisions:decision?[decision]:[],verification:[verification?{status:'reported',detail:verification,observed_at:new Date().toISOString()}:{status:'not_run'}],next_steps:next?[next]:[],idempotency_key:crypto.randomUUID()});
-    vscode.window.showInformationMessage('체크포인트를 저장했습니다.');
+    vscode.window.showInformationMessage('Checkpoint saved.');
   });
   command('manage',async () => {
     const p=await requireProject();
     const items=await invoke('list',{project_id:p.id});
-    const selected=await vscode.window.showQuickPick(items.map(m=>({label:m.text,description:`${m.scope} · ${m.kind} · ${m.status}`,detail:`${m.source_type} · ${m.updated_at} · 만료 ${m.expires_at || '없음'}`,memory:m})),{placeHolder:'관리할 기억을 선택하세요.'});
+    const selected=await vscode.window.showQuickPick(items.map(m=>({label:m.text,description:`${m.scope} · ${m.kind} · ${m.status}`,detail:`${m.source_type} · ${m.updated_at} · expires ${m.expires_at || 'never'}`,memory:m})),{placeHolder:'Select a memory to manage.'});
     if(!selected)return;
-    const action=await vscode.window.showQuickPick(['내용 수정','만료일 변경','승인','삭제','완전 삭제']); if(!action)return;
-    if(action==='내용 수정') { const text=await vscode.window.showInputBox({value:selected.memory.text,prompt:'기억 내용'}); if(text===undefined)return; await invoke('edit',{project_id:p.id,id:selected.memory.id,text}); }
-    if(action==='만료일 변경') { const expires=await vscode.window.showInputBox({value:selected.memory.expires_at || '',prompt:'만료 시각 ISO 8601, 시간대 포함. 비우면 만료 없음'}); if(expires===undefined)return; await invoke('edit',{project_id:p.id,id:selected.memory.id,expires_at:expires || null}); }
-    if(action==='승인') await invoke('edit',{project_id:p.id,id:selected.memory.id,status:'active'});
-    if(action==='삭제') await invoke('edit',{project_id:p.id,id:selected.memory.id,status:'deleted'});
-    if(action==='완전 삭제') { const answer=await vscode.window.showWarningMessage('선택한 기억을 완전 삭제합니다.',{modal:true},'삭제'); if(answer!=='삭제')return; await invoke('purge',{project_id:p.id,id:selected.memory.id}); }
-    vscode.window.showInformationMessage('기억을 갱신했습니다.');
+    const action=await vscode.window.showQuickPick(['Edit text','Change expiration','Approve','Delete','Permanently delete']); if(!action)return;
+    if(action==='Edit text') { const text=await vscode.window.showInputBox({value:selected.memory.text,prompt:'Memory text'}); if(text===undefined)return; await invoke('edit',{project_id:p.id,id:selected.memory.id,text}); }
+    if(action==='Change expiration') { const expires=await vscode.window.showInputBox({value:selected.memory.expires_at || '',prompt:'Expiration time (ISO 8601 with timezone). Leave blank for no expiration.'}); if(expires===undefined)return; await invoke('edit',{project_id:p.id,id:selected.memory.id,expires_at:expires || null}); }
+    if(action==='Approve') await invoke('edit',{project_id:p.id,id:selected.memory.id,status:'active'});
+    if(action==='Delete') await invoke('edit',{project_id:p.id,id:selected.memory.id,status:'deleted'});
+    if(action==='Permanently delete') { const answer=await vscode.window.showWarningMessage('Permanently delete the selected memory?',{modal:true},'Delete'); if(answer!=='Delete')return; await invoke('purge',{project_id:p.id,id:selected.memory.id}); }
+    vscode.window.showInformationMessage('Memory updated.');
   });
   command('importHistory',async () => {
     const p=await requireProject();
     const files=await vscode.window.showOpenDialog({canSelectMany:false,filters:{'JSON':['json']}}); if(!files?.length)return;
     const raw=await fs.promises.readFile(files[0].fsPath,'utf8');
-    if(Buffer.byteLength(raw)>10*1024*1024) throw new Error('가져오기 파일은 10MB 이하여야 합니다.');
-    let data; try { data=JSON.parse(raw); } catch { throw new Error('올바른 JSON 파일이 아닙니다.'); }
-    if (!data || typeof data!=='object' || !Array.isArray(data.requests)) throw new Error('지원하는 VS Code 채팅 내보내기 형식이 아닙니다.');
+    if(Buffer.byteLength(raw)>10*1024*1024) throw new Error('The import file must be 10 MB or smaller.');
+    let data; try { data=JSON.parse(raw); } catch { throw new Error('The selected file is not valid JSON.'); }
+    if (!data || typeof data!=='object' || !Array.isArray(data.requests)) throw new Error('Unsupported VS Code chat export format.');
     const preview=data.requests.slice(0,5).map(request => ({
       user:typeof request.message==='string' ? request.message : request.message?.text || '',
       assistant:(Array.isArray(request.response) ? request.response : []).map(part => typeof part==='string' ? part : part.value || '').filter(value=>typeof value==='string').join('\n').slice(0,2000)
     }));
-    await showDocument('가져오기 미리보기',{request_count:data.requests.length,conversations:preview});
-    const title=await vscode.window.showInputBox({prompt:'가져올 작업 제목'}); if(!title)return;
-    const summary=await vscode.window.showInputBox({prompt:'미리보기를 확인한 뒤 저장할 요약 입력'}); if(!summary)return;
+    await showDocument('Import Preview',{request_count:data.requests.length,conversations:preview});
+    const title=await vscode.window.showInputBox({prompt:'Title for the imported work'}); if(!title)return;
+    const summary=await vscode.window.showInputBox({prompt:'Summary to save after reviewing the preview'}); if(!summary)return;
     const content_hash=crypto.createHash('sha256').update(raw).digest('hex');
     const result=await invoke('import',{project_id:p.id,content_hash,title,summary});
-    vscode.window.showInformationMessage(result.repeated ? '이미 가져온 이력입니다.' : '이력을 저장했습니다.');
+    vscode.window.showInformationMessage(result.repeated ? 'This history has already been imported.' : 'History imported.');
   });
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(async () => { await refresh(); if (dashboardPanel) await updateDashboard(); }));
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(async e => {
@@ -290,7 +290,7 @@ async function activate(context) {
     if(e.affectsConfiguration('agentMemory.enableSemantic')) {
       if(vscode.workspace.getConfiguration('agentMemory').get('enableSemantic') && !semanticModel) {
         try { semanticModel=await ensureSemanticModel(path.join(runtimeRoot,'model')); }
-        catch(error) { output.appendLine(`Semantic model unavailable: ${error.message}`); vscode.window.showWarningMessage('Agent Memory MCP: 의미 검색 모델을 준비하지 못했습니다. 정확/FTS 검색은 계속 사용할 수 있습니다.'); }
+        catch(error) { output.appendLine(`Semantic model unavailable: ${error.message}`); vscode.window.showWarningMessage('Agent Memory MCP: The semantic model could not be prepared. Exact and FTS5 search remain available.'); }
       } else if(!vscode.workspace.getConfiguration('agentMemory').get('enableSemantic')) {
         semanticModel='';
       }
