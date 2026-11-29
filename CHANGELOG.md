@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.4
+
+- Update GitHub Actions to Node.js 24-compatible releases.
+- Reduce VSIX package noise by excluding unnecessary dependency documentation and source files.
+
 ## 0.9.3
 
 - Normalize null and empty optional fields in `remember` and `save_checkpoint`.
