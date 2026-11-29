@@ -120,6 +120,10 @@ function gitState(root) {
 }
 
 function checkpoint(db, input) {
+  input = {...input};
+  for (const field of ['work_item_id','issue_key','title','due_at','status','decisions','files','verification','next_steps']) {
+    if (input[field] == null || input[field] === '') delete input[field];
+  }
   const p = project(db, input.project_id);
   if (!input.idempotency_key || !input.session_id || !input.summary || (!input.work_item_id && (!input.issue_key || !input.title))) throw new MemoryError('INVALID_INPUT', 'Work item, session, summary, and idempotency key are required.');
   if (!db.prepare('SELECT 1 FROM sessions WHERE id=? AND project_id=?').get(input.session_id, p.id)) throw new MemoryError('SESSION_CONTEXT_UNAVAILABLE', 'The current session was not found.');

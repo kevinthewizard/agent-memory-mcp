@@ -174,6 +174,7 @@ test('MCP stdio 도구 호출과 프로젝트 경계', async () => {
   const file = path.join(dir,'memory.sqlite');
   const db = core.open(file);
   const p = core.enable(db,root);
+  const session=core.startSession(db,p.id,'mcp-test');
   db.close();
   const transport = new StdioClientTransport({command:process.execPath,args:[path.join(__dirname,'..','src','mcp-server.js')],env:{...process.env,AGENT_MEMORY_DB:file,AGENT_MEMORY_PROJECT:p.id}});
   const client = new Client({name:'test',version:'1.0.0'});
@@ -185,6 +186,8 @@ test('MCP stdio 도구 호출과 프로젝트 경계', async () => {
     assert.equal(stored.isError,undefined);
     const durable = await client.callTool({name:'remember',arguments:{project_id:p.id,scope:'project',kind:'preference',source_type:'explicit',text:'영구 선호',expires_at:null,valid_from:''}});
     assert.equal(durable.isError,undefined);
+    const checkpoint = await client.callTool({name:'save_checkpoint',arguments:{project_id:p.id,work_item_id:null,issue_key:'AGENT-NULL',title:'Checkpoint with null alternatives',session_id:session.id,summary:'Null optional fields are normalized',decisions:null,files:null,verification:null,next_steps:null,due_at:null,status:null,idempotency_key:crypto.randomUUID()}});
+    assert.equal(checkpoint.isError,undefined);
     const context = await client.callTool({name:'get_context',arguments:{project_id:p.id}});
     assert.match(context.content[0].text,/한국어 사용/);
     const denied = await client.callTool({name:'get_context',arguments:{project_id:crypto.randomUUID()}});

@@ -12,3 +12,8 @@ When calling `remember`:
 - Never send `expires_at: null`, `valid_from: null`, or an empty string for an optional date field.
 - For a permanent preference or instruction, omit `expires_at` entirely instead of setting an empty or null value.
 - If the request requires expiration, use an explicit ISO 8601 date-time with a timezone, for example `2027-01-31T23:59:59+09:00`.
+
+When calling `save_checkpoint`:
+- Use either `work_item_id` or the `issue_key`/`title` pair. Never send `work_item_id: null` or `issue_key: null`.
+- Omit optional fields instead of sending `null` or an empty string.
+- If no issue key exists, omit `issue_key` and `title`; provide `work_item_id` only when a valid existing work item is known.
