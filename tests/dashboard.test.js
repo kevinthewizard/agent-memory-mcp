@@ -13,14 +13,14 @@ test('대시보드는 사용자 텍스트를 안전하게 표시하고 버튼 �
   dom.window.acquireVsCodeApi=()=>({postMessage:message=>messages.push(message.command)});
   dom.window.eval(fs.readFileSync(path.join(__dirname,'..','resources','dashboard.js'),'utf8'));
   dom.window.dispatchEvent(new dom.window.MessageEvent('message',{data:{type:'data',data:{
-    project:{display_name:'LUPA'},
+    project:{display_name:'AGENT'},
     counts:{active_memories:1,pending_memories:1,open_work:1,overdue_work:1,sessions:1},
-    work_items:[{title:'<img src=x onerror=alert(1)>',issue_key:'LUPA-217',status:'open',due_at:'2020-01-01T00:00:00Z'}],
-    checkpoints:[{title:'작업',issue_key:'LUPA-217',summary:'요약',created_at:'2026-01-01T00:00:00Z'}],
+    work_items:[{title:'<img src=x onerror=alert(1)>',issue_key:'AGENT-217',status:'open',due_at:'2020-01-01T00:00:00Z'}],
+    checkpoints:[{title:'작업',issue_key:'AGENT-217',summary:'요약',created_at:'2026-01-01T00:00:00Z'}],
     memories:[{text:'한국어 선호',scope:'user',kind:'preference',status:'pending_review'}],
     sessions:[],commits:[],observations:[],updated_at:'2026-01-01T00:00:00Z'
   }}}));
-  assert.equal(dom.window.document.getElementById('project').textContent,'LUPA');
+  assert.equal(dom.window.document.getElementById('project').textContent,'AGENT');
   assert.match(dom.window.document.getElementById('work-list').textContent,/기한 경과/);
   assert.match(dom.window.document.getElementById('work-list').textContent,/<img/);
   assert.equal(dom.window.document.querySelector('img'),null);

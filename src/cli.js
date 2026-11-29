@@ -41,7 +41,7 @@ function sync(db, root, collectGit = true, retentionDays = 30) {
 }
 function main() {
   const args = readInput();
-  const db = core.open(process.env.LUPA_MEMORY_DB);
+  const db = core.open(process.env.AGENT_MEMORY_DB);
   let result;
   switch (process.argv[2]) {
     case 'enable': result = core.enable(db,args.root); break;

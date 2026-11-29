@@ -14,12 +14,12 @@ function dashboardHtml(webview, extensionUri) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
   <link rel="stylesheet" href="${stylesheet}">
-  <title>LUPA Memory</title>
+  <title>Agent Memory MCP</title>
 </head>
 <body>
   <main class="shell">
     <header class="header">
-      <div><p class="eyebrow">LUPA MEMORY</p><h1 id="project">프로젝트</h1><p class="subtitle">기억과 작업 이력</p></div>
+      <div><p class="eyebrow">AGENT MEMORY MCP</p><h1 id="project">프로젝트</h1><p class="subtitle">기억과 작업 이력</p></div>
       <div class="header-actions"><button id="refresh" class="secondary">새로고침</button><button id="manage" class="primary">기억 관리</button></div>
     </header>
     <p id="notice" class="notice" role="status" hidden></p>

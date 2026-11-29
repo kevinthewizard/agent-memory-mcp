@@ -12,39 +12,39 @@ const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { StdioClientTransport } = require('@modelcontextprotocol/sdk/client/stdio.js');
 
 test('세션 간 기억, 만료, 작업 검색과 멱등 저장', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'lupa-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'agent-test-'));
   const root = path.join(dir,'project'); fs.mkdirSync(root);
   const file = path.join(dir,'memory.sqlite');
   let db = core.open(file);
   try {
     const project = core.enable(db,root);
-    const start = core.runHook(db,'sessionStart',{cwd:root,sessionId:'session-a',initialPrompt:'LUPA-217'});
+    const start = core.runHook(db,'sessionStart',{cwd:root,sessionId:'session-a',initialPrompt:'AGENT-217'});
     assert.match(start.additionalContext,/session_id=/);
     const session = db.prepare('SELECT * FROM sessions WHERE harness_session_id=?').get('session-a');
     db.prepare('INSERT INTO project_facts VALUES(?,?,?,?,?,?)').run(crypto.randomUUID(),project.id,'manifests','["CMakeLists.txt"]','.',new Date().toISOString());
     core.remember(db,{project_id:project.id,kind:'preference',scope:'user',source_type:'explicit',text:'한국어로 답변'});
     core.remember(db,{project_id:project.id,kind:'instruction',scope:'project',source_type:'explicit',text:'만료된 지시',expires_at:'2020-01-01T00:00:00+09:00'});
     core.remember(db,{project_id:project.id,kind:'preference',scope:'project',source_type:'inferred',text:'검토 필요'});
-    const input = {project_id:project.id,session_id:session.id,issue_key:'LUPA-217',title:'VESTA 문제',summary:'검증 완료',decisions:['원인 확인'],files:['src/main.c'],next_steps:['실기기 테스트'],due_at:'2020-01-01T00:00:00+09:00',idempotency_key:crypto.randomUUID()};
+    const input = {project_id:project.id,session_id:session.id,issue_key:'AGENT-217',title:'VESTA 문제',summary:'검증 완료',decisions:['원인 확인'],files:['src/main.c'],next_steps:['실기기 테스트'],due_at:'2020-01-01T00:00:00+09:00',idempotency_key:crypto.randomUUID()};
     const saved = core.checkpoint(db,input);
     assert.equal(core.checkpoint(db,input).id,saved.id);
     assert.throws(()=>core.checkpoint(db,{...input,summary:'변경'}),/멱등 키/);
     db.close(); db=core.open(file);
-    const context = core.context(db,project.id,'LUPA-217');
+    const context = core.context(db,project.id,'AGENT-217');
     assert.deepEqual(context.memories.map(m=>m.text),['한국어로 답변']);
     assert.equal(context.project_facts[0].fact_key,'manifests');
-    assert.equal(core.search(db,{project_id:project.id,query:'LUPA-217'}).results[0].overdue,true);
+    assert.equal(core.search(db,{project_id:project.id,query:'AGENT-217'}).results[0].overdue,true);
     assert.equal(context.work_items[0].due_original,'2020-01-01T00:00:00+09:00');
     assert.equal(core.runHook(db,'sessionStart',{cwd:dir,sessionId:'other'}).additionalContext,undefined);
   } finally { db.close(); fs.rmSync(dir,{recursive:true,force:true}); }
 });
 
 test('hook 프로세스가 JSON으로 시작 컨텍스트와 종료 관측을 교환한다', () => {
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lupa-hook-'));
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agent-hook-'));
   const root=path.join(dir,'project'); fs.mkdirSync(root);
   const file=path.join(dir,'memory.sqlite');
   const db=core.open(file); const p=core.enable(db,root); db.close();
-  const run=(event,input)=>spawnSync(process.execPath,[path.join(__dirname,'..','src','hook.js'),event],{input:JSON.stringify(input),encoding:'utf8',env:{...process.env,LUPA_MEMORY_DB:file}});
+  const run=(event,input)=>spawnSync(process.execPath,[path.join(__dirname,'..','src','hook.js'),event],{input:JSON.stringify(input),encoding:'utf8',env:{...process.env,AGENT_MEMORY_DB:file}});
   try {
     const start=run('sessionStart',{cwd:root,sessionId:'hook-session'});
     assert.equal(start.status,0);
@@ -58,12 +58,12 @@ test('hook 프로세스가 JSON으로 시작 컨텍스트와 종료 관측을 �
 });
 
 test('이력 가져오기는 같은 파일을 중복 저장하지 않는다', () => {
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lupa-import-'));
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agent-import-'));
   const root=path.join(dir,'project'); fs.mkdirSync(root);
   const file=path.join(dir,'memory.sqlite');
   const db=core.open(file); const p=core.enable(db,root); db.close();
   const input={project_id:p.id,content_hash:'a'.repeat(64),title:'이전 작업',summary:'이전 작업 요약'};
-  const run=()=>spawnSync(process.execPath,[path.join(__dirname,'..','src','cli.js'),'import'],{input:JSON.stringify(input),encoding:'utf8',env:{...process.env,LUPA_MEMORY_DB:file}});
+  const run=()=>spawnSync(process.execPath,[path.join(__dirname,'..','src','cli.js'),'import'],{input:JSON.stringify(input),encoding:'utf8',env:{...process.env,AGENT_MEMORY_DB:file}});
   try {
     const first=run(), second=run();
     assert.equal(first.status,0,first.stderr);
@@ -74,7 +74,7 @@ test('이력 가져오기는 같은 파일을 중복 저장하지 않는다', ()
 });
 
 test('프로젝트 스캔과 Git 커밋 재수집은 중복을 만들지 않는다', () => {
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lupa-sync-'));
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agent-sync-'));
   const root=path.join(dir,'project'); fs.mkdirSync(root);
   const git=args=>spawnSync('git',['-C',root,...args],{encoding:'utf8'});
   assert.equal(git(['init']).status,0);
@@ -82,7 +82,7 @@ test('프로젝트 스캔과 Git 커밋 재수집은 중복을 만들지 않는�
   assert.equal(git(['add','CMakeLists.txt']).status,0);
   assert.equal(git(['-c','user.name=Test','-c','user.email=test@example.invalid','commit','-m','initial']).status,0);
   const file=path.join(dir,'memory.sqlite'), db=core.open(file), p=core.enable(db,root); db.close();
-  const run=()=>spawnSync(process.execPath,[path.join(__dirname,'..','src','cli.js'),'sync'],{input:JSON.stringify({root}),encoding:'utf8',env:{...process.env,LUPA_MEMORY_DB:file}});
+  const run=()=>spawnSync(process.execPath,[path.join(__dirname,'..','src','cli.js'),'sync'],{input:JSON.stringify({root}),encoding:'utf8',env:{...process.env,AGENT_MEMORY_DB:file}});
   try {
     const first=run(), second=run();
     assert.equal(first.status,0,first.stderr);
@@ -97,11 +97,11 @@ test('프로젝트 스캔과 Git 커밋 재수집은 중복을 만들지 않는�
 });
 
 test('두 프로세스가 새 데이터베이스를 동시에 열어도 프로젝트는 하나만 생성된다', async () => {
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lupa-concurrent-'));
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agent-concurrent-'));
   const root=path.join(dir,'project'); fs.mkdirSync(root);
   const file=path.join(dir,'memory.sqlite');
   const run=()=>new Promise((resolve,reject)=>{
-    const child=spawn(process.execPath,[path.join(__dirname,'..','src','cli.js'),'enable'],{env:{...process.env,LUPA_MEMORY_DB:file}});
+    const child=spawn(process.execPath,[path.join(__dirname,'..','src','cli.js'),'enable'],{env:{...process.env,AGENT_MEMORY_DB:file}});
     let output='',error='';
     child.stdout.on('data',chunk=>{output+=chunk;}); child.stderr.on('data',chunk=>{error+=chunk;});
     child.on('error',reject); child.on('close',code=>code===0?resolve(JSON.parse(output)):reject(new Error(error)));
@@ -117,7 +117,7 @@ test('두 프로세스가 새 데이터베이스를 동시에 열어도 프로�
 });
 
 test('대시보드는 유효한 기억과 미완료 작업을 정확한 범위에서 집계한다', () => {
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lupa-dashboard-'));
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agent-dashboard-'));
   const root=path.join(dir,'project'), otherRoot=path.join(dir,'other');
   fs.mkdirSync(root); fs.mkdirSync(otherRoot);
   const file=path.join(dir,'memory.sqlite'), db=core.open(file);
@@ -127,8 +127,8 @@ test('대시보드는 유효한 기억과 미완료 작업을 정확한 범위�
     core.remember(db,{project_id:p.id,scope:'project',kind:'instruction',source_type:'explicit',text:'만료된 지시',expires_at:'2020-01-01T00:00:00Z'});
     core.remember(db,{project_id:p.id,scope:'project',kind:'preference',source_type:'inferred',text:'검토 필요'});
     core.remember(db,{project_id:other.id,scope:'project',kind:'instruction',source_type:'explicit',text:'다른 프로젝트'});
-    core.checkpoint(db,{project_id:p.id,session_id:session.id,issue_key:'LUPA-217',title:'대시보드 작업',summary:'작업 요약',due_at:'2020-01-01T00:00:00Z',idempotency_key:crypto.randomUUID()});
-    const child=spawnSync(process.execPath,[path.join(__dirname,'..','src','cli.js'),'dashboard'],{input:JSON.stringify({project_id:p.id}),encoding:'utf8',env:{...process.env,LUPA_MEMORY_DB:file}});
+    core.checkpoint(db,{project_id:p.id,session_id:session.id,issue_key:'AGENT-217',title:'대시보드 작업',summary:'작업 요약',due_at:'2020-01-01T00:00:00Z',idempotency_key:crypto.randomUUID()});
+    const child=spawnSync(process.execPath,[path.join(__dirname,'..','src','cli.js'),'dashboard'],{input:JSON.stringify({project_id:p.id}),encoding:'utf8',env:{...process.env,AGENT_MEMORY_DB:file}});
     assert.equal(child.status,0,child.stderr);
     const result=JSON.parse(child.stdout);
     assert.equal(result.counts.active_memories,1);
@@ -141,13 +141,13 @@ test('대시보드는 유효한 기억과 미완료 작업을 정확한 범위�
 });
 
 test('MCP stdio 도구 호출과 프로젝트 경계', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'lupa-mcp-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'agent-mcp-'));
   const root = path.join(dir,'workspace'); fs.mkdirSync(root);
   const file = path.join(dir,'memory.sqlite');
   const db = core.open(file);
   const p = core.enable(db,root);
   db.close();
-  const transport = new StdioClientTransport({command:process.execPath,args:[path.join(__dirname,'..','src','mcp-server.js')],env:{...process.env,LUPA_MEMORY_DB:file,LUPA_MEMORY_PROJECT:p.id}});
+  const transport = new StdioClientTransport({command:process.execPath,args:[path.join(__dirname,'..','src','mcp-server.js')],env:{...process.env,AGENT_MEMORY_DB:file,AGENT_MEMORY_PROJECT:p.id}});
   const client = new Client({name:'test',version:'1.0.0'});
   try {
     await client.connect(transport);
@@ -169,12 +169,12 @@ test('다국어 로컬 모델이 한국어 기록을 영어 질의로 검색한�
   const model = path.join(__dirname,'..','runtime','model');
   if (!fs.existsSync(path.join(model,'onnx','model_quantized.onnx'))) return t.skip('로컬 모델이 준비되지 않았습니다.');
   const {createSemantic} = require('../src/semantic');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'lupa-semantic-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'agent-semantic-'));
   const root = path.join(dir,'project'); fs.mkdirSync(root);
   const db = core.open(path.join(dir,'memory.sqlite'));
   try {
     const p=core.enable(db,root), session=core.startSession(db,p.id,'semantic-test');
-    const saved=core.checkpoint(db,{project_id:p.id,session_id:session.id,issue_key:'LUPA-123',title:'메모리 누수 조사',summary:'메모리 사용량이 계속 증가하는 원인을 조사',idempotency_key:crypto.randomUUID()});
+    const saved=core.checkpoint(db,{project_id:p.id,session_id:session.id,issue_key:'AGENT-123',title:'메모리 누수 조사',summary:'메모리 사용량이 계속 증가하는 원인을 조사',idempotency_key:crypto.randomUUID()});
     const semantic=createSemantic(db,p.id,model); semantic.schedule();
     const deadline=Date.now()+60000;
     while (!db.prepare('SELECT count(*) AS n FROM embeddings').get().n && Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,250));

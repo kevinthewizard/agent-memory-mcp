@@ -38,7 +38,7 @@ function createSemantic(db, projectId, modelPath) {
         put.run(row.type,row.id,modelId,hash,JSON.stringify(vector));
       }
       error = null;
-    } catch (e) { error = e; console.error(`LUPA Memory semantic index: ${e.message}`); }
+    } catch (e) { error = e; console.error(`Agent Memory MCP semantic index: ${e.message}`); }
     finally { running = false; if (pending) { pending = false; void reindex(); } }
   }
   return {
@@ -58,7 +58,7 @@ function createSemantic(db, projectId, modelPath) {
           for (let i=0;i<vector.length;i++) score += vector[i] * values[i];
           return [{type:row.type,id:row.id,score}];
         }).sort((a,b)=>b.score-a.score).slice(0,10);
-      } catch (e) { console.error(`LUPA Memory semantic search: ${e.message}`); return []; }
+      } catch (e) { console.error(`Agent Memory MCP semantic search: ${e.message}`); return []; }
     }
   };
 }

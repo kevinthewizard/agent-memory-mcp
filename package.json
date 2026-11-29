@@ -1,14 +1,15 @@
 {
-  "name": "lupa-memory",
-  "displayName": "LUPA Memory",
-  "description": "LUPA 개발자를 위한 Copilot 장기 기억과 작업 이력",
+  "name": "agent-memory-mcp",
+  "displayName": "Agent Memory MCP",
+  "description": "Local long-term memory and work history for AI agents in VS Code.",
   "version": "0.1.1",
-  "publisher": "lupa-platform",
-  "license": "UNLICENSED",
+  "publisher": "agent-memory",
+  "license": "MIT",
   "engines": {
     "vscode": "^1.148.0"
   },
   "categories": [
+    "AI",
     "Other"
   ],
   "main": "./src/extension.js",
@@ -17,47 +18,47 @@
   ],
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "prepackage": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-runtime.ps1",
-    "package": "vsce package --target win32-x64"
+    "prepackage": "node scripts/prepare-runtime.js",
+    "package": "node scripts/package.js"
   },
   "contributes": {
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "lupaMemory",
-          "title": "LUPA Memory",
+          "id": "agentMemory",
+          "title": "Agent Memory MCP",
           "icon": "resources/memory.svg"
         }
       ]
     },
     "views": {
-      "lupaMemory": [
+      "agentMemory": [
         {
-          "id": "lupaMemory.dashboard",
-          "name": "LUPA Memory"
+          "id": "agentMemory.dashboard",
+          "name": "Agent Memory MCP"
         }
       ]
     },
     "configuration": {
-      "title": "LUPA Memory",
+      "title": "Agent Memory MCP",
       "properties": {
-        "lupaMemory.watchFiles": {
+        "agentMemory.watchFiles": {
           "type": "boolean",
           "default": false,
           "description": "열린 프로젝트의 파일 경로 변경을 로컬에 기록합니다."
         },
-        "lupaMemory.enableSemantic": {
+        "agentMemory.enableSemantic": {
           "type": "boolean",
           "default": false,
           "scope": "machine",
           "description": "번들된 로컬 모델로 의미 검색을 사용합니다."
         },
-        "lupaMemory.collectGit": {
+        "agentMemory.collectGit": {
           "type": "boolean",
           "default": true,
           "description": "프로젝트 동기화 시 최근 Git 커밋을 수집합니다."
         },
-        "lupaMemory.watchExclude": {
+        "agentMemory.watchExclude": {
           "type": "array",
           "items": {
             "type": "string"
@@ -65,7 +66,7 @@
           "default": [],
           "description": "파일 활동에서 제외할 프로젝트 상대 경로입니다."
         },
-        "lupaMemory.retentionDays": {
+        "agentMemory.retentionDays": {
           "type": "integer",
           "default": 30,
           "minimum": 1,
@@ -75,51 +76,51 @@
     },
     "mcpServerDefinitionProviders": [
       {
-        "id": "lupaMemory",
-        "label": "LUPA Memory"
+        "id": "agentMemory",
+        "label": "Agent Memory MCP"
       }
     ],
     "chatInstructions": [
       {
-        "path": "./resources/instructions/lupa-memory.instructions.md"
+        "path": "./resources/instructions/agent-memory.instructions.md"
       }
     ],
     "commands": [
       {
-        "command": "lupaMemory.enable",
-        "title": "LUPA Memory: Enable for Workspace"
+        "command": "agentMemory.enable",
+        "title": "Agent Memory MCP: Enable for Workspace"
       },
       {
-        "command": "lupaMemory.disable",
-        "title": "LUPA Memory: Disable for Workspace"
+        "command": "agentMemory.disable",
+        "title": "Agent Memory MCP: Disable for Workspace"
       },
       {
-        "command": "lupaMemory.status",
-        "title": "LUPA Memory: Show Status"
+        "command": "agentMemory.status",
+        "title": "Agent Memory MCP: Show Status"
       },
       {
-        "command": "lupaMemory.sync",
-        "title": "LUPA Memory: Sync Project"
+        "command": "agentMemory.sync",
+        "title": "Agent Memory MCP: Sync Project"
       },
       {
-        "command": "lupaMemory.dashboard",
-        "title": "LUPA Memory: Show Dashboard"
+        "command": "agentMemory.dashboard",
+        "title": "Agent Memory MCP: Show Dashboard"
       },
       {
-        "command": "lupaMemory.continue",
-        "title": "LUPA Memory: Continue Previous Work"
+        "command": "agentMemory.continue",
+        "title": "Agent Memory MCP: Continue Previous Work"
       },
       {
-        "command": "lupaMemory.saveCheckpoint",
-        "title": "LUPA Memory: Save Checkpoint"
+        "command": "agentMemory.saveCheckpoint",
+        "title": "Agent Memory MCP: Save Checkpoint"
       },
       {
-        "command": "lupaMemory.manage",
-        "title": "LUPA Memory: Manage Memories"
+        "command": "agentMemory.manage",
+        "title": "Agent Memory MCP: Manage Memories"
       },
       {
-        "command": "lupaMemory.importHistory",
-        "title": "LUPA Memory: Import History"
+        "command": "agentMemory.importHistory",
+        "title": "Agent Memory MCP: Import History"
       }
     ]
   },
@@ -132,5 +133,12 @@
   "devDependencies": {
     "@vscode/vsce": "^3.7.1",
     "jsdom": "^29.1.1"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kevinthewizard/agent-memory-mcp.git"
   }
 }

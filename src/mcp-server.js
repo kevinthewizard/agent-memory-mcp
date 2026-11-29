@@ -6,19 +6,19 @@ const { z } = require('zod');
 const core = require('./core');
 
 async function main() {
-  if (!process.env.LUPA_MEMORY_DB || !process.env.LUPA_MEMORY_PROJECT) throw new Error('프로젝트와 데이터베이스 설정이 필요합니다.');
-  const db = core.open(process.env.LUPA_MEMORY_DB);
+  if (!process.env.AGENT_MEMORY_DB || !process.env.AGENT_MEMORY_PROJECT) throw new Error('프로젝트와 데이터베이스 설정이 필요합니다.');
+  const db = core.open(process.env.AGENT_MEMORY_DB);
   let semantic;
-  try { semantic = require('./semantic').createSemantic(db,process.env.LUPA_MEMORY_PROJECT,process.env.LUPA_MEMORY_MODEL); }
-  catch (error) { console.error(`LUPA Memory model: ${error.message}`); semantic = require('./semantic').createSemantic(db,process.env.LUPA_MEMORY_PROJECT); }
+  try { semantic = require('./semantic').createSemantic(db,process.env.AGENT_MEMORY_PROJECT,process.env.AGENT_MEMORY_MODEL); }
+  catch (error) { console.error(`Agent Memory MCP model: ${error.message}`); semantic = require('./semantic').createSemantic(db,process.env.AGENT_MEMORY_PROJECT); }
   semantic.schedule();
-  const server = new McpServer({ name: 'lupaMemory', version: '0.1.0' });
+  const server = new McpServer({ name: 'agentMemory', version: '0.1.0' });
   const projectId = z.string().uuid();
   const array = z.array(z.unknown()).optional();
   function handle(fn) {
     return async args => {
       try {
-        if (args.project_id !== process.env.LUPA_MEMORY_PROJECT) throw new core.MemoryError('PROJECT_NOT_ENABLED', '현재 워크스페이스의 프로젝트가 아닙니다.');
+        if (args.project_id !== process.env.AGENT_MEMORY_PROJECT) throw new core.MemoryError('PROJECT_NOT_ENABLED', '현재 워크스페이스의 프로젝트가 아닙니다.');
         const result = await fn(args);
         return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
       } catch (error) {

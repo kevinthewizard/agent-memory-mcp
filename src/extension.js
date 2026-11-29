@@ -20,7 +20,7 @@ const fileTimers = new Map();
 
 function invoke(command, input) {
   return new Promise((resolve,reject) => {
-    const child = spawn(runtime.node,[path.join(runtime.root,'src','cli.js'),command],{ env:{...process.env,LUPA_MEMORY_DB:database}, windowsHide:true });
+    const child = spawn(runtime.node,[path.join(runtime.root,'src','cli.js'),command],{ env:{...process.env,AGENT_MEMORY_DB:database}, windowsHide:true });
     let stdout='', stderr='';
     child.stdout.on('data', chunk => { stdout += chunk; });
     child.stderr.on('data', chunk => { stderr += chunk; });
@@ -37,11 +37,11 @@ function root() {
   if (folders.length !== 1 || folders[0].uri.scheme !== 'file') throw new Error('로컬 폴더 하나를 열어 주세요.');
   return folders[0].uri.fsPath;
 }
-function hookPath() { return path.join(process.env.COPILOT_HOME || path.join(os.homedir(),'.copilot'),'hooks','lupa-memory.json'); }
+function hookPath() { return path.join(process.env.COPILOT_HOME || path.join(os.homedir(),'.copilot'),'hooks','agent-memory.json'); }
 function ownsHook(configPath) {
   try {
     const hooks=JSON.parse(fs.readFileSync(configPath,'utf8')).hooks;
-    return ['sessionStart','agentStop','preCompact','sessionEnd'].every(event => Array.isArray(hooks[event]) && hooks[event].length === 1 && hooks[event][0].env?.LUPA_MEMORY_DB === database && hooks[event][0].powershell?.includes('hook.js'));
+    return ['sessionStart','agentStop','preCompact','sessionEnd'].every(event => Array.isArray(hooks[event]) && hooks[event].length === 1 && hooks[event][0].env?.AGENT_MEMORY_DB === database && (hooks[event][0].powershell || hooks[event][0].bash)?.includes('hook.js'));
   } catch { return false; }
 }
 function installHooks() {
@@ -50,7 +50,8 @@ function installHooks() {
   if (fs.existsSync(configPath) && !ownsHook(configPath)) throw new Error(`기존 hook 설정을 확인하세요: ${configPath}`);
   const hooks = {};
   for (const event of ['sessionStart','agentStop','preCompact','sessionEnd']) {
-    hooks[event] = [{ type:'command', powershell:`& '${runtime.node.replace(/'/g,"''")}' '${path.join(runtime.root,'src','hook.js').replace(/'/g,"''")}' ${event}`, env:{ LUPA_MEMORY_DB:database }, timeoutSec:10 }];
+    const quote = value => `'${value.replace(/'/g, `'"'"'`)}'`;
+    hooks[event] = [{ type:'command', powershell:`& '${runtime.node.replace(/'/g,"''")}' '${path.join(runtime.root,'src','hook.js').replace(/'/g,"''")}' ${event}`, bash:`${quote(runtime.node)} ${quote(path.join(runtime.root,'src','hook.js'))} ${event}`, env:{ AGENT_MEMORY_DB:database }, timeoutSec:10 }];
   }
   const temp = `${configPath}.${process.pid}.tmp`;
   fs.writeFileSync(temp,JSON.stringify({version:1,hooks},null,2),'utf8');
@@ -70,9 +71,9 @@ function configureWatcher() {
   watcher = undefined;
   for (const timer of fileTimers.values()) clearTimeout(timer);
   fileTimers.clear();
-  if (!activeProject || !vscode.workspace.getConfiguration('lupaMemory').get('watchFiles')) return;
+  if (!activeProject || !vscode.workspace.getConfiguration('agentMemory').get('watchFiles')) return;
   const current = activeProject;
-  const excludes = vscode.workspace.getConfiguration('lupaMemory').get('watchExclude') || [];
+  const excludes = vscode.workspace.getConfiguration('agentMemory').get('watchExclude') || [];
   watcher = vscode.workspace.createFileSystemWatcher('**/*');
   const onEvent = type => uri => {
     const relative = path.relative(current.root,uri.fsPath);
@@ -89,7 +90,7 @@ function configureWatcher() {
 }
 async function requireProject() {
   await refresh();
-  if (!activeProject) throw new Error('LUPA Memory: Enable for Workspace를 먼저 실행하세요.');
+  if (!activeProject) throw new Error('Agent Memory MCP: Enable for Workspace를 먼저 실행하세요.');
   return activeProject;
 }
 async function showDocument(title,value) {
@@ -120,7 +121,7 @@ async function updateDashboard(force = false) {
 }
 function openDashboard(context) {
   if (dashboardPanel) { dashboardPanel.reveal(vscode.ViewColumn.One); return; }
-  const panel = vscode.window.createWebviewPanel('lupaMemoryDashboard','LUPA Memory',vscode.ViewColumn.One,{
+  const panel = vscode.window.createWebviewPanel('agentMemoryDashboard','Agent Memory MCP',vscode.ViewColumn.One,{
     enableScripts:true,
     retainContextWhenHidden:true,
     localResourceRoots:[vscode.Uri.joinPath(context.extensionUri,'resources')]
@@ -128,7 +129,7 @@ function openDashboard(context) {
   dashboardPanel = panel;
   panel.webview.onDidReceiveMessage(async message => {
     if (message.command === 'ready' || message.command === 'refresh') { await updateDashboard(true); return; }
-    const command = {manage:'lupaMemory.manage',save:'lupaMemory.saveCheckpoint'}[message.command];
+    const command = {manage:'agentMemory.manage',save:'agentMemory.saveCheckpoint'}[message.command];
     if (command) { await vscode.commands.executeCommand(command); await updateDashboard(); }
   },null,context.subscriptions);
   panel.onDidChangeViewState(event => { if (event.webviewPanel.visible) void updateDashboard(true); },null,context.subscriptions);
@@ -137,14 +138,14 @@ function openDashboard(context) {
   dashboardTimer = setInterval(() => { if (dashboardPanel?.visible) void updateDashboard(); },5000);
 }
 function syncOptions() {
-  const settings=vscode.workspace.getConfiguration('lupaMemory');
+  const settings=vscode.workspace.getConfiguration('agentMemory');
   return {root:root(),collect_git:settings.get('collectGit'),retention_days:settings.get('retentionDays')};
 }
 
 async function activate(context) {
-  output = vscode.window.createOutputChannel('LUPA Memory');
+  output = vscode.window.createOutputChannel('Agent Memory MCP');
   context.subscriptions.push(output, changes, treeChanges);
-  const dataRoot = process.env.LUPA_MEMORY_HOME || path.join(os.homedir(),'.lupa-memory');
+  const dataRoot = process.env.AGENT_MEMORY_HOME || path.join(os.homedir(),'.agent-memory');
   database = path.join(dataRoot,'memory','memory.sqlite');
   const version = context.extension.packageJSON.version;
   const runtimeRoot = path.join(dataRoot,'runtime',version);
@@ -153,14 +154,16 @@ async function activate(context) {
   if (!fs.existsSync(path.join(runtimeRoot,'ready'))) {
     await fs.promises.cp(path.join(source,'src'),path.join(runtimeRoot,'src'),{recursive:true});
     await fs.promises.cp(path.join(source,'node_modules'),path.join(runtimeRoot,'node_modules'),{recursive:true});
-    await fs.promises.copyFile(path.join(source,'runtime','node.exe'),path.join(runtimeRoot,'node.exe'));
+    const nodeName = process.platform === 'win32' ? 'node.exe' : 'node';
+    await fs.promises.copyFile(path.join(source,'runtime',nodeName),path.join(runtimeRoot,nodeName));
+    if (process.platform !== 'win32') await fs.promises.chmod(path.join(runtimeRoot,nodeName),0o755);
     if (fs.existsSync(path.join(source,'runtime','model'))) await fs.promises.cp(path.join(source,'runtime','model'),path.join(runtimeRoot,'model'),{recursive:true});
     await fs.promises.writeFile(path.join(runtimeRoot,'ready'),version);
   }
-  runtime = { root:runtimeRoot,node:path.join(runtimeRoot,'node.exe') };
-  const provider = vscode.lm.registerMcpServerDefinitionProvider('lupaMemory',{
+  runtime = { root:runtimeRoot,node:path.join(runtimeRoot,process.platform === 'win32' ? 'node.exe' : 'node') };
+  const provider = vscode.lm.registerMcpServerDefinitionProvider('agentMemory',{
     onDidChangeMcpServerDefinitions:changes.event,
-    provideMcpServerDefinitions:() => activeProject ? [new vscode.McpStdioServerDefinition('lupaMemory',runtime.node,[path.join(runtime.root,'src','mcp-server.js')],{LUPA_MEMORY_DB:database,LUPA_MEMORY_PROJECT:activeProject.id,LUPA_MEMORY_MODEL:vscode.workspace.getConfiguration('lupaMemory').get('enableSemantic') ? path.join(runtime.root,'model') : ''},version)] : []
+    provideMcpServerDefinitions:() => activeProject ? [new vscode.McpStdioServerDefinition('agentMemory',runtime.node,[path.join(runtime.root,'src','mcp-server.js')],{AGENT_MEMORY_DB:database,AGENT_MEMORY_PROJECT:activeProject.id,AGENT_MEMORY_MODEL:vscode.workspace.getConfiguration('agentMemory').get('enableSemantic') ? path.join(runtime.root,'model') : ''},version)] : []
   });
   context.subscriptions.push(provider);
   const tree = {
@@ -179,11 +182,11 @@ async function activate(context) {
       });
     }
   };
-  context.subscriptions.push(vscode.window.registerTreeDataProvider('lupaMemory.dashboard',tree));
-  const command = (name,fn) => context.subscriptions.push(vscode.commands.registerCommand('lupaMemory.'+name,async () => { try { await fn(); } catch(error) { output.appendLine(error.stack || String(error)); vscode.window.showErrorMessage(`LUPA Memory: ${error.message}`); } }));
+  context.subscriptions.push(vscode.window.registerTreeDataProvider('agentMemory.dashboard',tree));
+  const command = (name,fn) => context.subscriptions.push(vscode.commands.registerCommand('agentMemory.'+name,async () => { try { await fn(); } catch(error) { output.appendLine(error.stack || String(error)); vscode.window.showErrorMessage(`Agent Memory MCP: ${error.message}`); } }));
   command('enable',async () => {
     const folder = root();
-    const answer = await vscode.window.showInformationMessage(`LUPA Memory는 ${folder}의 작업 요약과 Git 상태를 ${database}에 저장합니다.`,{modal:true},'활성화');
+    const answer = await vscode.window.showInformationMessage(`Agent Memory MCP는 ${folder}의 작업 요약과 Git 상태를 ${database}에 저장합니다.`,{modal:true},'활성화');
     if (answer !== '활성화') return;
     installHooks();
     activeProject = await invoke('enable',{root:folder});
@@ -191,18 +194,18 @@ async function activate(context) {
     configureWatcher();
     changes.fire();
     treeChanges.fire();
-    vscode.window.showInformationMessage('LUPA Memory를 활성화했습니다. 새 Copilot 세션에서 사용할 수 있습니다.');
+    vscode.window.showInformationMessage('Agent Memory MCP를 활성화했습니다. 새 Copilot 세션에서 사용할 수 있습니다.');
   });
   command('disable',async () => {
     const result = await invoke('disable',{root:root()});
     if (!result.remaining && fs.existsSync(hookPath()) && ownsHook(hookPath())) fs.unlinkSync(hookPath());
     await refresh();
-    vscode.window.showInformationMessage('이 워크스페이스의 LUPA Memory를 비활성화했습니다.');
+    vscode.window.showInformationMessage('이 워크스페이스의 Agent Memory MCP를 비활성화했습니다.');
   });
-  command('status',async () => { const p=await requireProject(); await showDocument('LUPA Memory 상태',{project:p,database,hook:hookPath(),search:'exact/fts5',semantic_model:vscode.workspace.getConfiguration('lupaMemory').get('enableSemantic') ? 'bundled (loading or ready)' : 'disabled',runtime:runtime.node}); });
+  command('status',async () => { const p=await requireProject(); await showDocument('Agent Memory MCP 상태',{project:p,database,hook:hookPath(),search:'exact/fts5',semantic_model:vscode.workspace.getConfiguration('agentMemory').get('enableSemantic') ? 'bundled (loading or ready)' : 'disabled',runtime:runtime.node}); });
   command('sync',async () => { await requireProject(); await showDocument('프로젝트 상태',await invoke('sync',syncOptions())); });
   command('dashboard',async () => { await requireProject(); openDashboard(context); });
-  command('continue',async () => { const p=await requireProject(); const query=await vscode.window.showInputBox({prompt:'이슈 키 또는 검색어 (선택 사항)'}); if(query === undefined)return; await showDocument('LUPA Memory',await invoke('context',{project_id:p.id,query})); });
+  command('continue',async () => { const p=await requireProject(); const query=await vscode.window.showInputBox({prompt:'이슈 키 또는 검색어 (선택 사항)'}); if(query === undefined)return; await showDocument('Agent Memory MCP',await invoke('context',{project_id:p.id,query})); });
   command('saveCheckpoint',async () => {
     const p=await requireProject();
     const issue=await vscode.window.showInputBox({prompt:'이슈 키'}); if(!issue)return;
@@ -246,7 +249,7 @@ async function activate(context) {
     vscode.window.showInformationMessage(result.repeated ? '이미 가져온 이력입니다.' : '이력을 저장했습니다.');
   });
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(async () => { await refresh(); if (dashboardPanel) await updateDashboard(); }));
-  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => { if(e.affectsConfiguration('lupaMemory.watchFiles') || e.affectsConfiguration('lupaMemory.watchExclude')) configureWatcher(); if(e.affectsConfiguration('lupaMemory.enableSemantic')) changes.fire(); }));
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => { if(e.affectsConfiguration('agentMemory.watchFiles') || e.affectsConfiguration('agentMemory.watchExclude')) configureWatcher(); if(e.affectsConfiguration('agentMemory.enableSemantic')) changes.fire(); }));
   context.subscriptions.push({dispose:() => { if(watcher) watcher.dispose(); clearInterval(dashboardTimer); for(const timer of fileTimers.values()) clearTimeout(timer); }});
   await refresh();
   if (activeProject && fs.existsSync(hookPath()) && ownsHook(hookPath())) installHooks();

@@ -5,14 +5,14 @@ const fs = require('node:fs');
 const vscode = require('vscode');
 
 exports.run = async function () {
-  const extension = vscode.extensions.getExtension('lupa-platform.lupa-memory');
+  const extension = vscode.extensions.getExtension('agent-memory.agent-memory-mcp');
   assert.ok(extension, '확장이 검색되어야 합니다.');
   await extension.activate();
   assert.equal(extension.isActive,true);
   const commands = await vscode.commands.getCommands(true);
-  assert.ok(commands.includes('lupaMemory.enable'));
-  assert.ok(commands.includes('lupaMemory.manage'));
-  assert.ok(commands.includes('lupaMemory.importHistory'));
-  if (process.env.LUPA_TEST_RESULT) fs.writeFileSync(process.env.LUPA_TEST_RESULT,'passed');
-  console.log('LUPA Memory extension activation passed');
+  assert.ok(commands.includes('agentMemory.enable'));
+  assert.ok(commands.includes('agentMemory.manage'));
+  assert.ok(commands.includes('agentMemory.importHistory'));
+  if (process.env.AGENT_TEST_RESULT) fs.writeFileSync(process.env.AGENT_TEST_RESULT,'passed');
+  console.log('Agent Memory MCP extension activation passed');
 };
