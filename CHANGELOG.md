@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+- Re-publish separate Windows x64 and Linux x64 packages.
+- Add Marketplace platform target verification to release CI.
+
 ## 0.9.0
 
 - Add localized English and Korean Agent Memory MCP guidance.
