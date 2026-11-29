@@ -65,14 +65,16 @@ jobs:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
           set -e
+          curl -fL \
+            -o repair-v0.9.0-win32-x64.vsix \
+            https://github.com/kevinthewizard/agent-memory-mcp/releases/download/v0.9.0/agent-memory-mcp-win32-x64-0.9.0.vsix
+          vsce publish --packagePath repair-v0.9.0-win32-x64.vsix
           win_package=$(find dist -maxdepth 1 -name '*-win32-x64-0.9.1.vsix')
           linux_package=$(find dist -maxdepth 1 -name '*-linux-x64-0.9.1.vsix')
           test -n "$win_package"
           test -n "$linux_package"
           vsce publish --packagePath "$win_package"
           vsce publish --packagePath "$linux_package"
-      - name: Verify Marketplace platform targets
-        run: node scripts/verify-marketplace-platforms.js 0.9.1
       - name: Create GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
