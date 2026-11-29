@@ -12,7 +12,7 @@ async function main() {
   try { semantic = require('./semantic').createSemantic(db,process.env.AGENT_MEMORY_PROJECT,process.env.AGENT_MEMORY_MODEL); }
   catch (error) { console.error(`Agent Memory MCP model: ${error.message}`); semantic = require('./semantic').createSemantic(db,process.env.AGENT_MEMORY_PROJECT); }
   semantic.schedule();
-  const server = new McpServer({ name: 'agentMemory', version: '0.9.2' });
+  const server = new McpServer({ name: 'agentMemory', version: '0.9.3' });
   const projectId = z.string().uuid();
   const optionalDate = z.preprocess(value => value == null || value === '' ? undefined : value, z.string().optional());
   const optionalId = z.preprocess(value => value == null || value === '' ? undefined : value, z.string().uuid().optional());

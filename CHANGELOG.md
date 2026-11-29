@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.3
+
+- Normalize null and empty optional fields in `remember` and `save_checkpoint`.
+- Prevent duplicate tag verification runs in GitHub Actions.
+- Improve MCP instruction guidance for durable memories and checkpoint alternatives.
+
 ## 0.9.2
 
 - Lower the minimum VS Code compatibility from 1.148 to 1.143.
