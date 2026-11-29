@@ -17,6 +17,34 @@ let dashboardTimer;
 let dashboardRequest = 0;
 let dashboardLastData;
 const fileTimers = new Map();
+const semanticModelBase = 'https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2/resolve/2c4055b12046f11709e9df2c122e59ffbdc2f900';
+const semanticModelFiles = {
+  'config.json':'05b570bff786faa5c4604152aa16f19f77ed6dfc31e47dd0f3dd987078693ac7',
+  'tokenizer.json':'b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441',
+  'tokenizer_config.json':'3f5961b9ac86288cccdb97f32fb848d6187c78e1603958c53f3ea1f296b7d8a2',
+  'special_tokens_map.json':'06e405a36dfe4b9604f484f6a1e619af1a7f7d09e34a8555eb0b77b66318067f',
+  'onnx/model_quantized.onnx':'66fc00f5f29afcaff34092e1bdd20008ca3918265a82fb9695a551e510cc4ebc'
+};
+
+async function ensureSemanticModel(modelPath) {
+  await fs.promises.mkdir(modelPath,{recursive:true});
+  for (const [relative,hash] of Object.entries(semanticModelFiles)) {
+    const destination=path.join(modelPath,...relative.split('/'));
+    let valid=false;
+    try {
+      const data=await fs.promises.readFile(destination);
+      valid=crypto.createHash('sha256').update(data).digest('hex')===hash;
+    } catch {}
+    if (valid) continue;
+    const response=await fetch(`${semanticModelBase}/${relative}`,{signal:AbortSignal.timeout(300000)});
+    if (!response.ok) throw new Error(`Semantic model download failed: ${response.status}`);
+    const data=Buffer.from(await response.arrayBuffer());
+    if (crypto.createHash('sha256').update(data).digest('hex')!==hash) throw new Error(`Semantic model checksum mismatch: ${relative}`);
+    await fs.promises.mkdir(path.dirname(destination),{recursive:true});
+    await fs.promises.writeFile(destination,data);
+  }
+  return modelPath;
+}
 
 function invoke(command, input) {
   return new Promise((resolve,reject) => {
@@ -153,17 +181,25 @@ async function activate(context) {
   const source = context.extensionPath;
   if (!fs.existsSync(path.join(runtimeRoot,'ready'))) {
     await fs.promises.cp(path.join(source,'src'),path.join(runtimeRoot,'src'),{recursive:true});
-    await fs.promises.cp(path.join(source,'node_modules'),path.join(runtimeRoot,'node_modules'),{recursive:true});
+    await fs.promises.cp(path.join(source,'runtime','node_modules'),path.join(runtimeRoot,'node_modules'),{recursive:true});
     const nodeName = process.platform === 'win32' ? 'node.exe' : 'node';
     await fs.promises.copyFile(path.join(source,'runtime',nodeName),path.join(runtimeRoot,nodeName));
     if (process.platform !== 'win32') await fs.promises.chmod(path.join(runtimeRoot,nodeName),0o755);
-    if (fs.existsSync(path.join(source,'runtime','model'))) await fs.promises.cp(path.join(source,'runtime','model'),path.join(runtimeRoot,'model'),{recursive:true});
     await fs.promises.writeFile(path.join(runtimeRoot,'ready'),version);
   }
   runtime = { root:runtimeRoot,node:path.join(runtimeRoot,process.platform === 'win32' ? 'node.exe' : 'node') };
+  let semanticModel = '';
+  if (vscode.workspace.getConfiguration('agentMemory').get('enableSemantic')) {
+    try {
+      semanticModel = await ensureSemanticModel(path.join(runtimeRoot,'model'));
+    } catch (error) {
+      output.appendLine(`Semantic model unavailable: ${error.message}`);
+      vscode.window.showWarningMessage('Agent Memory MCP: 의미 검색 모델을 준비하지 못했습니다. 정확/FTS 검색은 계속 사용할 수 있습니다.');
+    }
+  }
   const provider = vscode.lm.registerMcpServerDefinitionProvider('agentMemory',{
     onDidChangeMcpServerDefinitions:changes.event,
-    provideMcpServerDefinitions:() => activeProject ? [new vscode.McpStdioServerDefinition('agentMemory',runtime.node,[path.join(runtime.root,'src','mcp-server.js')],{AGENT_MEMORY_DB:database,AGENT_MEMORY_PROJECT:activeProject.id,AGENT_MEMORY_MODEL:vscode.workspace.getConfiguration('agentMemory').get('enableSemantic') ? path.join(runtime.root,'model') : ''},version)] : []
+    provideMcpServerDefinitions:() => activeProject ? [new vscode.McpStdioServerDefinition('agentMemory',runtime.node,[path.join(runtime.root,'src','mcp-server.js')],{AGENT_MEMORY_DB:database,AGENT_MEMORY_PROJECT:activeProject.id,AGENT_MEMORY_MODEL:semanticModel},version)] : []
   });
   context.subscriptions.push(provider);
   const tree = {
@@ -202,7 +238,7 @@ async function activate(context) {
     await refresh();
     vscode.window.showInformationMessage('이 워크스페이스의 Agent Memory MCP를 비활성화했습니다.');
   });
-  command('status',async () => { const p=await requireProject(); await showDocument('Agent Memory MCP 상태',{project:p,database,hook:hookPath(),search:'exact/fts5',semantic_model:vscode.workspace.getConfiguration('agentMemory').get('enableSemantic') ? 'bundled (loading or ready)' : 'disabled',runtime:runtime.node}); });
+  command('status',async () => { const p=await requireProject(); await showDocument('Agent Memory MCP 상태',{project:p,database,hook:hookPath(),search:'exact/fts5',semantic_model:semanticModel ? 'downloaded (loading or ready)' : vscode.workspace.getConfiguration('agentMemory').get('enableSemantic') ? 'download failed' : 'disabled',runtime:runtime.node}); });
   command('sync',async () => { await requireProject(); await showDocument('프로젝트 상태',await invoke('sync',syncOptions())); });
   command('dashboard',async () => { await requireProject(); openDashboard(context); });
   command('continue',async () => { const p=await requireProject(); const query=await vscode.window.showInputBox({prompt:'이슈 키 또는 검색어 (선택 사항)'}); if(query === undefined)return; await showDocument('Agent Memory MCP',await invoke('context',{project_id:p.id,query})); });
@@ -249,7 +285,18 @@ async function activate(context) {
     vscode.window.showInformationMessage(result.repeated ? '이미 가져온 이력입니다.' : '이력을 저장했습니다.');
   });
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(async () => { await refresh(); if (dashboardPanel) await updateDashboard(); }));
-  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => { if(e.affectsConfiguration('agentMemory.watchFiles') || e.affectsConfiguration('agentMemory.watchExclude')) configureWatcher(); if(e.affectsConfiguration('agentMemory.enableSemantic')) changes.fire(); }));
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(async e => {
+    if(e.affectsConfiguration('agentMemory.watchFiles') || e.affectsConfiguration('agentMemory.watchExclude')) configureWatcher();
+    if(e.affectsConfiguration('agentMemory.enableSemantic')) {
+      if(vscode.workspace.getConfiguration('agentMemory').get('enableSemantic') && !semanticModel) {
+        try { semanticModel=await ensureSemanticModel(path.join(runtimeRoot,'model')); }
+        catch(error) { output.appendLine(`Semantic model unavailable: ${error.message}`); vscode.window.showWarningMessage('Agent Memory MCP: 의미 검색 모델을 준비하지 못했습니다. 정확/FTS 검색은 계속 사용할 수 있습니다.'); }
+      } else if(!vscode.workspace.getConfiguration('agentMemory').get('enableSemantic')) {
+        semanticModel='';
+      }
+      changes.fire();
+    }
+  }));
   context.subscriptions.push({dispose:() => { if(watcher) watcher.dispose(); clearInterval(dashboardTimer); for(const timer of fileTimers.values()) clearTimeout(timer); }});
   await refresh();
   if (activeProject && fs.existsSync(hookPath()) && ownsHook(hookPath())) installHooks();

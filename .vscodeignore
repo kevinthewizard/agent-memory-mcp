@@ -5,3 +5,7 @@ tests/**
 package-lock.json
 scripts/**
 .github/**
+runtime/model/**
+node_modules/**
+!/runtime/node_modules/**
+**/*.map

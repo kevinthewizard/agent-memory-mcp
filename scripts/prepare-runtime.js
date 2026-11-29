@@ -5,7 +5,6 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const root = path.join(__dirname, '..', 'runtime');
-const model = 'https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2/resolve/2c4055b12046f11709e9df2c122e59ffbdc2f900';
 async function download(url, destination, hash) {
   const response = await fetch(url, { signal: AbortSignal.timeout(300000) });
   if (!response.ok) throw new Error(`Download failed: ${url}: ${response.status}`);
@@ -26,12 +25,28 @@ async function main() {
     await fs.chmod(path.join(root,'node'), 0o755);
     await fs.unlink(archive);
   }
-  for (const [file, hash] of Object.entries({
-    'config.json':'05b570bff786faa5c4604152aa16f19f77ed6dfc31e47dd0f3dd987078693ac7',
-    'tokenizer.json':'b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441',
-    'tokenizer_config.json':'3f5961b9ac86288cccdb97f32fb848d6187c78e1603958c53f3ea1f296b7d8a2',
-    'special_tokens_map.json':'06e405a36dfe4b9604f484f6a1e619af1a7f7d09e34a8555eb0b77b66318067f',
-    'onnx/model_quantized.onnx':'66fc00f5f29afcaff34092e1bdd20008ca3918265a82fb9695a551e510cc4ebc'
-  })) await download(`${model}/${file}`, path.join(root,'model',file), hash);
+  await fs.rm(path.join(root,'node_modules'),{recursive:true,force:true});
+  const projectRoot = path.join(__dirname,'..');
+  const lock = JSON.parse(await fs.readFile(path.join(projectRoot,'package-lock.json'),'utf8'));
+  for (const [key, metadata] of Object.entries(lock.packages || {})) {
+    if (!key.startsWith('node_modules/') || metadata.dev) continue;
+    if (key === 'node_modules/onnxruntime-web' ||
+        key.startsWith('node_modules/sharp') ||
+        key.startsWith('node_modules/@img')) continue;
+    const source = path.join(projectRoot,key);
+    const destination = path.join(root,key);
+    try {
+      await fs.cp(source,destination,{recursive:true});
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  const onnxRoot = path.join(root,'node_modules','onnxruntime-node','bin','napi-v6');
+  for (const platform of ['darwin','linux','win32']) {
+    if (platform === process.platform) continue;
+    await fs.rm(path.join(onnxRoot,platform),{recursive:true,force:true});
+  }
+  if (process.platform === 'win32') await fs.rm(path.join(onnxRoot,'win32','arm64'),{recursive:true,force:true});
+  await fs.rm(path.join(root,'model'),{recursive:true,force:true});
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

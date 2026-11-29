@@ -8,7 +8,7 @@ function dashboardHtml(webview, extensionUri) {
   const stylesheet = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri,'resources','dashboard.css'));
   const script = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri,'resources','dashboard.js'));
   return `<!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,26 +19,26 @@ function dashboardHtml(webview, extensionUri) {
 <body>
   <main class="shell">
     <header class="header">
-      <div><p class="eyebrow">AGENT MEMORY MCP</p><h1 id="project">프로젝트</h1><p class="subtitle">기억과 작업 이력</p></div>
-      <div class="header-actions"><button id="refresh" class="secondary">새로고침</button><button id="manage" class="primary">기억 관리</button></div>
+      <div><p class="eyebrow">AGENT MEMORY MCP</p><h1 id="project">Project</h1><p class="subtitle">Memory and work history</p></div>
+      <div class="header-actions"><button id="refresh" class="secondary">Refresh</button><button id="manage" class="primary">Manage memories</button></div>
     </header>
     <p id="notice" class="notice" role="status" hidden></p>
-    <section class="metrics" aria-label="프로젝트 현황">
-      <div class="metric"><span>유효한 기억</span><strong id="active-count">—</strong><small id="pending-count"></small></div>
-      <div class="metric"><span>진행 중인 작업</span><strong id="work-count">—</strong><small id="overdue-count"></small></div>
-      <div class="metric"><span>기록된 세션</span><strong id="session-count">—</strong><small id="last-session"></small></div>
+    <section class="metrics" aria-label="Project overview">
+      <div class="metric"><span>Active memories</span><strong id="active-count">—</strong><small id="pending-count"></small></div>
+      <div class="metric"><span>Open work items</span><strong id="work-count">—</strong><small id="overdue-count"></small></div>
+      <div class="metric"><span>Recorded sessions</span><strong id="session-count">—</strong><small id="last-session"></small></div>
     </section>
     <div class="columns">
       <div class="stack">
-        <section class="card"><div class="section-heading"><h2>작업 현황</h2><button id="save" class="text-button">체크포인트 저장</button></div><div id="work-list" class="list"></div></section>
-        <section class="card"><div class="section-heading"><h2>최근 체크포인트</h2></div><div id="checkpoint-list" class="list"></div></section>
+        <section class="card"><div class="section-heading"><h2>Work status</h2><button id="save" class="text-button">Save checkpoint</button></div><div id="work-list" class="list"></div></section>
+        <section class="card"><div class="section-heading"><h2>Recent checkpoints</h2></div><div id="checkpoint-list" class="list"></div></section>
       </div>
       <div class="stack">
-        <section class="card"><div class="section-heading"><h2>사용자 기억</h2></div><div id="memory-list" class="list"></div></section>
-        <section class="card"><div class="section-heading"><h2>최근 활동</h2></div><div id="activity-list" class="list"></div></section>
+        <section class="card"><div class="section-heading"><h2>User memories</h2></div><div id="memory-list" class="list"></div></section>
+        <section class="card"><div class="section-heading"><h2>Recent activity</h2></div><div id="activity-list" class="list"></div></section>
       </div>
     </div>
-    <footer>마지막 갱신 <span id="updated">—</span></footer>
+    <footer>Last updated <span id="updated">—</span></footer>
   </main>
   <script nonce="${nonce}" src="${script}"></script>
 </body>
