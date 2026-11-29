@@ -2,6 +2,8 @@
 
 Local, persistent memory and work history for agents in VS Code. Agent Memory MCP provides an MCP server, a dashboard, and optional Copilot session hooks.
 
+See the [User Guide](docs/USER-GUIDE.md) for installation, configuration, usage, privacy, and troubleshooting.
+
 ## Requirements
 
 - VS Code 1.148 or later, on Windows x64 or Linux x64 (glibc).

@@ -12,7 +12,7 @@ async function main() {
   try { semantic = require('./semantic').createSemantic(db,process.env.AGENT_MEMORY_PROJECT,process.env.AGENT_MEMORY_MODEL); }
   catch (error) { console.error(`Agent Memory MCP model: ${error.message}`); semantic = require('./semantic').createSemantic(db,process.env.AGENT_MEMORY_PROJECT); }
   semantic.schedule();
-  const server = new McpServer({ name: 'agentMemory', version: '0.1.0' });
+  const server = new McpServer({ name: 'agentMemory', version: '0.9.0' });
   const projectId = z.string().uuid();
   const array = z.array(z.unknown()).optional();
   function handle(fn) {

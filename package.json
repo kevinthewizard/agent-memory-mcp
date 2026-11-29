@@ -2,7 +2,7 @@
   "name": "agent-memory-mcp",
   "displayName": "Agent Memory MCP",
   "description": "Local long-term memory and work history for AI agents in VS Code.",
-  "version": "0.1.1",
+  "version": "0.9.0",
   "publisher": "agent-memory",
   "license": "MIT",
   "engines": {
