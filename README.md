@@ -6,7 +6,7 @@ See the [User Guide](docs/USER-GUIDE.md) for installation, configuration, usage,
 
 ## Requirements
 
-- VS Code 1.148 or later, on Windows x64 or Linux x64 (glibc).
+- VS Code 1.143 or later, on Windows x64 or Linux x64 (glibc).
 - A compatible Copilot session with MCP enabled. Organization policies and session sandbox permissions can affect MCP and hooks.
 - Open one local folder in the extension host. Remote hosts need the corresponding extension and runtime installed on that host; data is local to that host.
 

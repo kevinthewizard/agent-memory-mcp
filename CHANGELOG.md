@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.2
+
+- Lower the minimum VS Code compatibility from 1.148 to 1.143.
+- Re-publish Windows x64 and Linux x64 packages with the updated compatibility range.
+
 ## 0.9.1
 
 - Re-publish separate Windows x64 and Linux x64 packages.

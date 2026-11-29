@@ -4,7 +4,7 @@ Agent Memory MCP gives Copilot and compatible MCP clients a local, persistent me
 
 ## Requirements
 
-- VS Code 1.148 or later.
+- VS Code 1.143 or later.
 - Windows x64 or Linux x64 (glibc).
 - A local workspace folder.
 - Copilot MCP support enabled by your account and organization policies.
@@ -13,7 +13,7 @@ The database is local to the VS Code host. Remote hosts, containers, WSL, and SS
 
 ## Installation
 
-1. Install `agent-memory-mcp-win32-x64-0.9.1.vsix` or `agent-memory-mcp-linux-x64-0.9.1.vsix`.
+1. Install `agent-memory-mcp-win32-x64-0.9.2.vsix` or `agent-memory-mcp-linux-x64-0.9.2.vsix`.
 2. Open exactly one local workspace folder.
 3. Run **Agent Memory MCP: Enable for Workspace** from the Command Palette.
 4. Review the displayed storage location and confirm activation.
@@ -116,7 +116,7 @@ The GitHub Actions `Release` workflow builds both Windows x64 and Linux x64 VSIX
 1. Register the Marketplace publisher as **Kevin Seo** and obtain its Publisher ID.
 2. Set the `package.json` `publisher` field to that exact Publisher ID.
 3. Add a GitHub repository secret named `VSCE_PAT` containing a valid VS Code Marketplace Personal Access Token.
-4. Push a tag such as `v0.9.1`.
+4. Push a tag such as `v0.9.2`.
 
 The workflow also supports **Run workflow** for a manual build. Publishing is skipped unless the workflow input is enabled.
 
