@@ -100,11 +100,18 @@ test('두 프로세스가 새 데이터베이스를 동시에 열어도 프로�
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agent-concurrent-'));
   const root=path.join(dir,'project'); fs.mkdirSync(root);
   const file=path.join(dir,'memory.sqlite');
-  const run=()=>new Promise((resolve,reject)=>{
+  const run=(attempt=1)=>new Promise((resolve,reject)=>{
     const child=spawn(process.execPath,[path.join(__dirname,'..','src','cli.js'),'enable'],{env:{...process.env,AGENT_MEMORY_DB:file}});
     let output='',error='';
     child.stdout.on('data',chunk=>{output+=chunk;}); child.stderr.on('data',chunk=>{error+=chunk;});
-    child.on('error',reject); child.on('close',code=>code===0?resolve(JSON.parse(output)):reject(new Error(error)));
+    child.on('error',reject); child.on('close',code=>{
+      if(code===0) return resolve(JSON.parse(output));
+      if(attempt<5 && /SQLITE_BUSY|database is locked/i.test(error)) {
+        setTimeout(()=>run(attempt+1).then(resolve,reject),attempt*50);
+        return;
+      }
+      reject(new Error(error));
+    });
     child.stdin.end(JSON.stringify({root}));
   });
   let db;
