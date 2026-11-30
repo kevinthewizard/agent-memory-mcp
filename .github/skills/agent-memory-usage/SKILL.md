@@ -1,230 +1,144 @@
 ---
 name: agent-memory-usage
-description: "Repository-only guide for developing the agent-memory-mcp repository with its own Agent Memory MCP extension: enabling the workspace, recalling work history, remembering preferences, and saving checkpoints while working in this repository. Not shipped in the extension package."
+description: "Use Agent Memory MCP (VS Code extension KevinSeo.agent-memory-mcp) for local long-term memory across sessions. Sets it up in a workspace that does not have it yet (install the extension, guide the user through Enable for Workspace) and, once enabled, recalls work history, remembers preferences, and saves checkpoints. Use when the user asks to remember something, continue previous work, save a checkpoint, mentions Agent Memory MCP, agent memory, long-term or cross-session memory, or when agentMemory tools are missing."
 argument-hint: '[memory content or query]'
 ---
 
 # Agent Memory Usage
 
-## Scope and consent
+This is a workspace skill: it is meant to live in a workspace's
+`.github/skills/` folder, including where the extension is **not installed yet**.
+It covers setup first, then day-to-day usage. Copy the whole
+`agent-memory-usage/` folder (including `references/`) to reuse it elsewhere.
 
-This skill lives in `.github/skills/` of the agent-memory-mcp repository and is
-excluded from the extension package (`.vscodeignore` contains `.github/**`).
-It supports contributors working in this repository only. The rules shipped to
-users are in `resources/instructions/agent-memory.instructions.md`; keep tool
-usage rules there and keep this skill for repository-specific setup and
-verification.
+## Start here
 
-Agent Memory is opt-in per workspace. Never install the extension, enable the
-workspace, run the CLI fallback, or change hook configuration on your own
-initiative. Do these only when the user explicitly asks for memory setup in
-this session. When the memory tools are unavailable and setup was not
-requested, continue the task without memory and, if relevant, tell the user how
-to enable it.
+| Situation | Go to |
+| --- | --- |
+| `agentMemory` tools (`get_context`, `search_history`, `remember`, `save_checkpoint`) are available in this session | [Using memory](#using-memory) |
+| The tools are missing | [Setup](#setup-when-the-tools-are-missing) |
 
-## Purpose
+## Ground rules
 
-Use Agent Memory for short, actionable, non-sensitive records that must survive
-across sessions: durable preferences, confirmed decisions, problem and
-resolution history, work procedures, and resumable next steps. Use the session
-SQL/todo mechanism for short-lived task state.
+- Agent Memory is opt-in per workspace. Raise setup only when the user asks for
+  memory or the task clearly needs it. Otherwise continue without memory.
+- Install the extension only after the user agrees. **Enable is always done by
+  the user** in the VS Code UI; the agent cannot run it and must not claim it
+  did (neither `code --install-extension` nor `extensions_reload` enables a
+  workspace).
+- Never substitute another memory service, notes file, or local store unless
+  the user explicitly asks for that.
+- Do not say memory is ready until an `agentMemory` tool has returned a result.
 
-## Extension preflight
+## Setup when the tools are missing
 
-The published extension identifier is:
+### 1. Check compatibility
 
-`kevinseo.agent-memory-mcp`
+- VS Code 1.143 or later, with Copilot Chat and MCP servers enabled.
+- Packages are published for Windows x64 and Linux x64 only.
+- Exactly one local folder must be open. Multi-root and virtual workspaces are
+  not supported.
+- In Remote, WSL, container, or SSH windows the extension and its data live on
+  the host where the workspace files run; install it there (run `code` in that
+  host's terminal).
 
-Check it before using memory tools:
+If any item fails, tell the user and stop.
+
+### 2. Check and install the extension
 
 ```powershell
 code --list-extensions --show-versions |
   Where-Object { $_ -match '^kevinseo\.agent-memory-mcp@' }
 ```
 
-If the extension is not installed:
+If nothing is listed, ask the user for approval, then run:
 
 ```powershell
-code --install-extension kevinseo.agent-memory-mcp
+code --install-extension KevinSeo.agent-memory-mcp
 ```
 
-Run the install command only after the user has asked for memory setup. The
-published extension may differ from the code in this repository; when testing
-local changes, the user installs the locally packaged VSIX
-(`npm run package:win32` or `npm run package:linux`) instead. After
-installation, verify the extension and available MCP tools; do not claim memory
-is available until a memory tool responds successfully.
+Run the list command again to confirm, then ask the user to reload the window
+(**Developer: Reload Window**) so the extension activates. To test a locally
+built package instead, the user installs the `.vsix` file
+(`code --install-extension <path>.vsix`).
 
-If the extension is installed but its MCP tools are missing or unavailable,
-report that the VS Code extension/MCP server must be enabled or reloaded.
-Do not substitute another memory service, filesystem notes, or local text
-storage unless the user explicitly requests that fallback.
+### 3. Ask the user to enable the workspace
 
-## Workspace enabling
+Tell the user that **Enable is required** and what it does before they confirm:
 
-The Agent Memory extension must be enabled for the active local workspace
-before project-scoped memory tools can be used. Open exactly one local
-workspace folder; remote hosts, containers, WSL, and SSH sessions require the
-extension to be installed on the host where the workspace files run.
+- Registers this folder as an enabled project and syncs project metadata and
+  recent Git commit metadata (subjects and changed paths).
+- Stores everything locally in `~/.agent-memory/memory/memory.sqlite`
+  (`AGENT_MEMORY_HOME` overrides the root). The confirmation dialog shows the
+  exact location. File-change watching and semantic search are off by default.
+- Installs a user-level Copilot hook file, `agent-memory.json` under
+  `$COPILOT_HOME/hooks` or `~/.copilot/hooks`. It only acts in enabled
+  workspaces and supplies the `project_id` and `session_id` at session start.
 
-The extension registers the `agentMemory` MCP server automatically for the
-enabled project, passing `AGENT_MEMORY_DB` and `AGENT_MEMORY_PROJECT`. Do not
-register or start the server manually for normal use.
+Then ask them to:
 
-The README's **Agent Memory MCP: Enable for Workspace** command performs:
+1. Open the Command Palette and run **Agent Memory MCP: Enable for Workspace**.
+2. Review the data location and choose **Enable**.
+3. **Start a new Copilot chat session** and enable the `agentMemory` MCP server
+   if VS Code asks (**MCP: List Servers** shows its state). Sessions that began
+   before Enable have no project or session context.
 
-1. workspace-folder validation;
-2. review of the resolved local data location, such as
-   `$USERPROFILE\.agent-memory\memory\memory.sqlite` on Windows;
-3. registration of the folder as an enabled project;
-4. project synchronization;
-5. MCP hook and server-provider activation.
+If the command is unavailable and the user explicitly wants a fallback, see
+[references/cli-fallback.md](references/cli-fallback.md). It only partially
+activates the workspace.
 
-### Direct UI execution
+To stop later, the user runs **Agent Memory MCP: Disable for Workspace**. That
+keeps stored records; **Manage Memories** edits, expires, deletes, or purges
+them. Disable each workspace before uninstalling the extension.
 
-The VS Code command is registered as `agentMemory.enable` and is titled
-**Agent Memory MCP: Enable for Workspace**. It is interactive: it validates
-the workspace, asks for database-location confirmation, installs Copilot hooks,
-and enables the project.
+### 4. Verify
 
-The agent cannot execute this command directly through the current
-`code --install-extension` or general MCP tool surface. Do not claim that
-`code --install-extension` or `extensions_reload` enabled the workspace.
+Call `agentMemory-get_context` with the `project_id` from the
+"Agent Memory MCP context" block injected at session start. If that block is
+absent, ask the user to start a new session; **Show Status** displays the
+project ID for a read-only check. Report which checks passed, and treat setup
+as incomplete until the call succeeds.
 
-When the command is available in the VS Code UI:
+### Troubleshooting
 
-1. Ask the user to open the Command Palette.
-2. Have the user select **Agent Memory MCP: Enable for Workspace**.
-3. Have the user review and confirm the displayed database location.
-4. Start a new Copilot session or reload MCP servers when VS Code prompts
-   for it.
-5. Verify that a memory MCP tool returns a result before storing or reading
-   memory.
+| Symptom | Likely cause | Action |
+| --- | --- | --- |
+| Enable command not in the palette | Extension not installed or not activated; VS Code older than 1.143 | Install, reload the window, check the version |
+| "Open exactly one local folder." | Multi-root or non-local workspace | Open a single local folder |
+| "Run Enable for Workspace first." | Workspace not enabled | Ask the user to enable it |
+| Tools missing after Enable | MCP server not started or enabled for this session | **MCP: List Servers**, then a new session or window reload |
+| No context block at session start | Session began before Enable, or the hook file is missing | New session; re-run Enable |
+| "Review the existing hook configuration" | A hook file the extension does not own exists | The user reviews that file; do not overwrite it |
+| `PROJECT_NOT_ENABLED` | `project_id` is not the active workspace's project, or it was disabled | Use the ID from the context block; re-enable |
+| `SESSION_CONTEXT_UNAVAILABLE` on `save_checkpoint` | The `session_id` was not registered by the hook | New session; never invent a session ID |
 
-### CLI fallback
+## Using memory
 
-Use the CLI fallback only when the UI command is unavailable and the user
-explicitly chooses the database fallback. It is not equivalent to the UI
-command: it registers and synchronizes the project, but it does not install
-the Copilot hook configuration or provide the UI's database-location
-confirmation flow.
+While the workspace is enabled, VS Code loads the extension's bundled
+instructions (the "Agent Memory MCP" instructions). They hold the tool rules, so
+follow them and do not restate them here. If they are not in your context
+(for example another harness), at least: never store secrets, search before
+saving, omit unused optional fields instead of sending `null`, and reuse the
+idempotency key when retrying.
 
-Before fallback activation:
+What this skill adds:
 
-1. Resolve and disclose the exact absolute workspace root.
-2. Confirm the database path. The default is
-   `%USERPROFILE%\.agent-memory\memory\memory.sqlite`; if `AGENT_MEMORY_HOME`
-   is set, the data root is that directory instead.
-3. Obtain the user's authorization unless the UI confirmation already ran.
-4. Confirm that the runtime directory for the **installed extension version**
-   (`<data root>\runtime\<version>`) has been prepared. It must contain
-   `ready`, `node.exe`/`node`, `src\cli.js`, and `src\mcp-server.js`. Do not
-   pick a runtime by modification time; older versions may remain on disk.
-5. For a multi-root VS Code window, do not guess a folder. Use the selected
-   workspace only after the user or current workspace context identifies it.
+| User intent | Approach |
+| --- | --- |
+| "Remember that I prefer ..." | `remember`. Use `scope: user` for preferences across projects and `scope: project` for this workspace only. |
+| "Continue the previous work" | `get_context`, then `search_history` by issue key, file path, or description. Verify the result against the current branch, files, and tests before acting. If several work items match, ask which one. |
+| "Save a checkpoint" | First confirm what changed, which commands ran, and their results. Then reuse the existing work item (via `search_history`) rather than creating another. |
+| "What do you remember?" | `get_context`; summarize and label stale or unverified items. |
+| "Forget / delete this" | There is no delete tool. Point the user to **Manage Memories**. |
 
-Set `$ProjectRoot` to the validated absolute path of the selected workspace:
+Practical notes:
 
-```powershell
-$projectRoot = (Resolve-Path $ProjectRoot).Path
-$installed = @(code --list-extensions --show-versions |
-  Where-Object { $_ -match '^kevinseo\.agent-memory-mcp@' }) | Select-Object -First 1
-if (-not $installed) { throw 'Agent Memory MCP extension is not installed.' }
-$version = ($installed -split '@', 2)[1].Trim()
-
-$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } elseif ($env:HOME) { $env:HOME } else { [Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile) }
-$dataRoot = if ($env:AGENT_MEMORY_HOME) { $env:AGENT_MEMORY_HOME } else { Join-Path $homeDir '.agent-memory' }
-$database = Join-Path (Join-Path $dataRoot 'memory') 'memory.sqlite'
-$runtime = Join-Path (Join-Path $dataRoot 'runtime') $version
-$nodeName = if ($env:OS -eq 'Windows_NT') { 'node.exe' } else { 'node' }
-$node = Join-Path $runtime $nodeName
-$cli = Join-Path (Join-Path $runtime 'src') 'cli.js'
-foreach ($required in @((Join-Path $runtime 'ready'), $node, $cli, (Join-Path (Join-Path $runtime 'src') 'mcp-server.js'))) {
-  if (-not (Test-Path $required)) { throw "Runtime is not prepared: missing $required. Reload VS Code so the extension can prepare it." }
-}
-
-$json = @{ root = $projectRoot } | ConvertTo-Json -Compress
-$env:AGENT_MEMORY_DB = $database
-$json | & $node $cli enable
-
-$syncJson = @{
-  root = $projectRoot
-  collect_git = $true
-  retention_days = 30
-} | ConvertTo-Json -Compress
-$syncJson | & $node $cli sync
-
-# Verify: the exact root must resolve to the same project ID returned by enable.
-$json | & $node $cli find
-```
-
-The CLI reads one JSON object from stdin and writes one JSON object to stdout;
-errors are written to stderr as `{"code","message"}` with a non-zero exit code.
-Record the returned project `id` only from this output.
-
-### Activation verification
-
-After enable and sync, verify all applicable facts separately:
-
-- The CLI `enable` response contains the exact root and `enabled:1`.
-- A CLI `find` response with the exact root returns the same project ID.
-- The runtime has a `ready` marker.
-- A new Copilot session or MCP server reload is completed before tool use.
-- The `agentMemory` MCP server is listed (VS Code **MCP: List Servers**) and
-  running. It is started by the extension with both required environment
-  variables: `AGENT_MEMORY_DB` and `AGENT_MEMORY_PROJECT`. If the server is not
-  listed, ask the user to reload the window or re-run **Enable for Workspace**;
-  do not start `mcp-server.js` by hand as a substitute.
-- At least one read tool, preferably `agentMemory-get_context`, responds
-  successfully.
-
-Example MCP server environment values:
-
-```text
-AGENT_MEMORY_DB=<data root>\memory\memory.sqlite
-AGENT_MEMORY_PROJECT=<project-id from the find/enable response>
-```
-
-Do not infer the project ID from memory text, workspace-folder names, or the
-database's display name. Use the CLI/extension response.
-
-If runtime preparation is missing, if `mcp-server.js` reports
-`Project and database configuration are required`, or if MCP tools remain
-unavailable after activation, stop and report that the extension or MCP server
-must be enabled/reloaded through VS Code. Do not continue by inventing project
-IDs, copying runtime files, or substituting another storage implementation.
-
-The CLI `enable` and `sync` commands do not establish:
-
-- MCP server `AGENT_MEMORY_PROJECT` configuration;
-- the Copilot session hook file;
-- MCP tool availability in the current Copilot session.
-
-Report fallback activation as partial until a memory read tool succeeds.
-
-## Memory usage
-
-Tool usage rules (project and session IDs, `remember`, `save_checkpoint`,
-duplicate checks, verification, and reporting) are defined once in
-`resources/instructions/agent-memory.instructions.md`. Do not restate them
-here. Additional rules for this repository:
-
-- Take `project_id` only from the active Agent Memory context or the
-  CLI/extension response; never invent identifiers.
-- To continue prior work, call `agentMemory-get_context`, then
-  `agentMemory-search_history` by issue key, file path, or description, and
-  reconcile the result with the current branch, files, and tests. Ask only when
-  missing information changes the next action.
-- For facts that go stale (workspace paths, settings, branch revisions,
-  environment status), include the observed time or scope when saving.
-- In a handoff to another agent, pass the factual summary, source
-  session/time, and current evidence that confirms or contradicts it; never
-  pass credentials or raw private records.
-- Report unresolved or unverified information when summarizing a saved record.
-
-## Repository verification
-
-When a checkpoint concerns changes to this repository, record only commands
-that were actually run, for example `npm test` (`node --test tests/*.test.js`),
-and the commit observed. The semantic-search test is skipped when the local
-model is absent; report it as skipped, not passed.
+- Semantic search is off by default, so exact issue keys and distinctive file
+  paths find records best; natural-language queries rely on keyword matching.
+- Save facts that go stale (paths, settings, branch, environment status) with
+  the time observed and their scope.
+- When handing a memory to another agent, pass the factual summary, its source
+  and time, and the current evidence that confirms or contradicts it. Never pass
+  credentials or raw private records.
+- Use the session todo/SQL mechanism, not Agent Memory, for short-lived task
+  state that will not matter in a later session.
