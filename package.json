@@ -2,7 +2,7 @@
   "name": "agent-memory-mcp",
   "displayName": "Agent Memory MCP",
   "description": "Local long-term memory and work history for AI agents in VS Code.",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "publisher": "KevinSeo",
   "author": "Kevin Seo",
   "license": "MIT",
@@ -86,7 +86,8 @@
     ],
     "chatInstructions": [
       {
-        "path": "./resources/instructions/agent-memory.instructions.md"
+        "path": "./resources/instructions/agent-memory.instructions.md",
+        "when": "agentMemory.projectEnabled"
       }
     ],
     "commands": [

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the 0.9.4 packages to VS Code Marketplace
+        description: Publish platform packages to VS Code Marketplace
         required: true
         default: false
         type: boolean
@@ -65,8 +65,9 @@ jobs:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
           set -e
-          win_package=$(find dist -maxdepth 1 -name '*-win32-x64-0.9.4.vsix')
-          linux_package=$(find dist -maxdepth 1 -name '*-linux-x64-0.9.4.vsix')
+          version=$(node -p "require('./package.json').version")
+          win_package=$(find dist -maxdepth 1 -name "*-win32-x64-${version}.vsix")
+          linux_package=$(find dist -maxdepth 1 -name "*-linux-x64-${version}.vsix")
           test -n "$win_package"
           test -n "$linux_package"
           vsce publish --packagePath "$win_package"

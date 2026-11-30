@@ -85,9 +85,13 @@ function installHooks() {
   fs.writeFileSync(temp,JSON.stringify({version:1,hooks},null,2),'utf8');
   fs.renameSync(temp,configPath);
 }
+function setEnabledContext() {
+  return vscode.commands.executeCommand('setContext','agentMemory.projectEnabled',!!activeProject);
+}
 async function refresh() {
   const previous = activeProject?.id;
   try { activeProject = await invoke('find',{root:root()}); } catch { activeProject = null; }
+  await setEnabledContext();
   if (previous !== activeProject?.id) {
     configureWatcher();
     changes.fire();
@@ -226,6 +230,7 @@ async function activate(context) {
     if (answer !== 'Enable') return;
     installHooks();
     activeProject = await invoke('enable',{root:folder});
+    await setEnabledContext();
     await invoke('sync',syncOptions());
     configureWatcher();
     changes.fire();

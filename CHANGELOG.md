@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.5
+
+- Gate bundled Agent Memory usage instructions by the enabled workspace state.
+- Support the new instruction activation context and add repository-only Agent Memory usage guidance.
+- Correct release publishing to package the 0.9.5 platform builds.
+
 ## 0.9.4
 
 - Update GitHub Actions to Node.js 24-compatible releases.

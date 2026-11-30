@@ -21,6 +21,8 @@ The database is local to the VS Code host. Remote hosts, containers, WSL, and SS
 
 Use **MCP: List Servers** if a session cannot find the tools.
 
+The bundled usage instructions are loaded only while the current workspace is enabled. They are not loaded before you enable the workspace, after you disable it, or in a multi-root workspace.
+
 ## Settings
 
 Configure these settings under **Settings > Extensions > Agent Memory MCP**:

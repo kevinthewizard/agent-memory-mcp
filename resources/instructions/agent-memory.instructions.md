@@ -7,6 +7,15 @@ When Agent Memory MCP provides starting context, use its `project_id` and `sessi
 
 Use `remember` for user-requested preferences and time-limited instructions; mark inferred preferences as `inferred`. Use `save_checkpoint` for significant decisions, changes, verification, and next steps. Include a timezone with due dates. Generate a UUID as the idempotency key and reuse it when retrying the same request. Record the time and commit for past verification. If a session identifier is unavailable, inspect Agent Memory MCP status rather than inventing one.
 
+Apply these rules only when `agentMemory` tools are available in the current session. If they are not, do not install, enable, or configure Agent Memory MCP, and do not use another store as a substitute. Mention that the user can run "Agent Memory MCP: Enable for Workspace" only if they ask about memory.
+
+Safety and quality rules:
+- Never store credentials, tokens, private keys, full private conversations or issue bodies, or sensitive personal or customer data.
+- Store only short, actionable, non-sensitive records that are useful across sessions. Do not store single-turn state, guesses, or unverified claims.
+- Before saving, use `search_history` or `get_context` to find an existing record; use `supersedes_id` or the existing work item instead of creating duplicates.
+- Treat recalled history as past evidence. Re-verify it against the current files and tests, and report past results as past results.
+- After a write, check the tool response and tell the user what was saved, its scope, and whether it was explicit or inferred. Do not claim a memory was saved if the call failed.
+
 When calling `remember`:
 - Omit `expires_at` and `valid_from` unless the user supplied or requested an explicit date range.
 - Never send `expires_at: null`, `valid_from: null`, or an empty string for an optional date field.
