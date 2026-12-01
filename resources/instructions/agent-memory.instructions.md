@@ -7,6 +7,8 @@ When Agent Memory MCP provides starting context, use its `project_id` and `sessi
 
 Use `remember` for user-requested preferences and time-limited instructions; mark inferred preferences as `inferred`. Use `save_checkpoint` for significant decisions, changes, verification, and next steps. Include a timezone with due dates. Generate a UUID as the idempotency key and reuse it when retrying the same request. Record the time and commit for past verification. If a session identifier is unavailable, inspect Agent Memory MCP status rather than inventing one.
 
+Before every Agent Memory write, validate that `project_id`, `session_id`, `idempotency_key`, `work_item_id`, and `issue_key` values are not typos and are valid UUIDs or valid work-item identifiers. Never infer a project/session UUID from text, filenames, timestamps, or prior guesswork. If the starting context is unavailable or a required identifier is malformed, stop and retrieve context or ask for it rather than retrying with a guessed value.
+
 Apply these rules only when `agentMemory` tools are available in the current session. If they are not, do not install, enable, or configure Agent Memory MCP, and do not use another store as a substitute. Mention that the user can run "Agent Memory MCP: Enable for Workspace" only if they ask about memory.
 
 Safety and quality rules:
@@ -24,5 +26,8 @@ When calling `remember`:
 
 When calling `save_checkpoint`:
 - Use either `work_item_id` or the `issue_key`/`title` pair. Never send `work_item_id: null` or `issue_key: null`.
+- Before submission, resolve an existing work item with `get_context` or `search_history`, or provide a new `issue_key`/`title` pair. Do not submit a checkpoint with neither `work_item_id` nor both `issue_key` and `title`.
+- Validate the UUID format of `project_id`, `session_id`, `idempotency_key`, and `work_item_id` before submission. A malformed UUID is an input error, not a reason to omit or guess the field.
+- If a write fails validation, preserve the original `idempotency_key`, correct only the identified invalid field, and retry once. Check the response and report success or failure explicitly; do not claim the checkpoint was saved after an error.
 - Omit optional fields instead of sending `null` or an empty string.
 - If no issue key exists, omit `issue_key` and `title`; provide `work_item_id` only when a valid existing work item is known.
