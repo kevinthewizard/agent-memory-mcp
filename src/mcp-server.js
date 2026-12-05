@@ -12,7 +12,7 @@ async function main() {
   try { semantic = require('./semantic').createSemantic(db,process.env.AGENT_MEMORY_PROJECT,process.env.AGENT_MEMORY_MODEL); }
   catch (error) { console.error(`Agent Memory MCP model: ${error.message}`); semantic = require('./semantic').createSemantic(db,process.env.AGENT_MEMORY_PROJECT); }
   semantic.schedule();
-  const server = new McpServer({ name: 'agentMemory', version: '0.9.5' });
+  const server = new McpServer({ name: 'agentMemory', version: '0.9.6' });
   const projectId = z.string().uuid();
   const optionalDate = z.preprocess(value => value == null || value === '' ? undefined : value, z.string().optional());
   const optionalId = z.preprocess(value => value == null || value === '' ? undefined : value, z.string().uuid().optional());
@@ -56,7 +56,7 @@ async function main() {
     return found;
   }));
   server.registerTool('remember', { description:'Store a user preference or time-limited instruction. Omit expires_at and valid_from for durable memories.', inputSchema:{ project_id:projectId, kind:z.enum(['preference','instruction']), text:z.string().min(1), scope:z.enum(['user','project']), source_type:z.enum(['explicit','inferred']), session_id:optionalId, valid_from:optionalDate, expires_at:optionalDate, supersedes_id:optionalId } }, handle(args => { const result=core.remember(db,args); semantic.schedule(); return result; }));
-  server.registerTool('save_checkpoint', { description:'Save work decisions, verification, and next steps. Omit work_item_id or issue_key alternatives instead of sending null; reuse the same idempotency_key when retrying.', inputSchema:{ project_id:projectId, work_item_id:optionalId, issue_key:optionalText, title:optionalText, session_id:z.string().uuid(), summary:z.string().min(1), decisions:optionalArray, files:optionalArray, verification:optionalArray, next_steps:optionalArray, idempotency_key:z.string().uuid(), due_at:optionalDate, status:optionalStatus } }, handle(args => { const result=core.checkpoint(db,args); semantic.schedule(); return result; }));
+  server.registerTool('save_checkpoint', { description:'Save work decisions, verification, and next steps. Work-item fields are optional: existing work_item_id takes priority; otherwise issue_key and title form a work item, or title/summary creates a stable checkpoint work item. Reuse the same idempotency_key when retrying.', inputSchema:{ project_id:projectId, work_item_id:optionalId, issue_key:optionalText, title:optionalText, session_id:z.string().uuid(), summary:z.string().min(1), decisions:optionalArray, files:optionalArray, verification:optionalArray, next_steps:optionalArray, idempotency_key:z.string().uuid(), due_at:optionalDate, status:optionalStatus } }, handle(args => { const result=core.checkpoint(db,args); semantic.schedule(); return result; }));
   await server.connect(new StdioServerTransport());
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -125,10 +125,21 @@ function checkpoint(db, input) {
     if (input[field] == null || input[field] === '') delete input[field];
   }
   const p = project(db, input.project_id);
-  if (!input.idempotency_key || !input.session_id || !input.summary || (!input.work_item_id && (!input.issue_key || !input.title))) throw new MemoryError('INVALID_INPUT', 'Work item, session, summary, and idempotency key are required.');
+  if (!input.idempotency_key || !input.session_id || !input.summary) throw new MemoryError('INVALID_INPUT', 'Session, summary, and idempotency key are required.');
   if (!db.prepare('SELECT 1 FROM sessions WHERE id=? AND project_id=?').get(input.session_id, p.id)) throw new MemoryError('SESSION_CONTEXT_UNAVAILABLE', 'The current session was not found.');
   const due = input.due_at === undefined ? undefined : validDate(input.due_at);
   if (input.status && !['open','in_progress','done'].includes(input.status)) throw new MemoryError('INVALID_INPUT', 'Invalid work item status.');
+  if (!input.work_item_id) {
+    if (!input.issue_key && input.title) {
+      const titleHash = crypto.createHash('sha256').update(`${p.id}\0${input.title.trim()}`).digest('hex').slice(0, 12).toUpperCase();
+      input.issue_key = `CP-${titleHash}`;
+    } else if (input.issue_key && !input.title) {
+      input.title = input.issue_key.trim();
+    } else if (!input.issue_key && !input.title) {
+      input.issue_key = `CP-${crypto.createHash('sha256').update(`${p.id}\0${input.summary.trim()}`).digest('hex').slice(0, 12).toUpperCase()}`;
+      input.title = 'Checkpoint';
+    }
+  }
   const hash = crypto.createHash('sha256').update(JSON.stringify(input)).digest('hex');
   return db.transaction(() => {
     const prior = db.prepare('SELECT id,request_hash FROM checkpoints WHERE idempotency_key=?').get(input.idempotency_key);

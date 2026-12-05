@@ -25,8 +25,9 @@ When calling `remember`:
 - If the request requires expiration, use an explicit ISO 8601 date-time with a timezone, for example `2027-01-31T23:59:59+09:00`.
 
 When calling `save_checkpoint`:
-- Use either `work_item_id` or the `issue_key`/`title` pair. Never send `work_item_id: null` or `issue_key: null`.
-- Before submission, resolve an existing work item with `get_context` or `search_history`, or provide a new `issue_key`/`title` pair. Do not submit a checkpoint with neither `work_item_id` nor both `issue_key` and `title`.
+- Prefer `work_item_id` for an existing work item, or provide an `issue_key`/`title` pair for a new one.
+- `title` is sufficient when no issue key exists: the server generates a stable `CP-*` work-item key from the project and title.
+- Omit `work_item_id` and `issue_key` rather than sending null; a `title` or summary-only checkpoint is accepted.
 - Validate the UUID format of `project_id`, `session_id`, `idempotency_key`, and `work_item_id` before submission. A malformed UUID is an input error, not a reason to omit or guess the field.
 - If a write fails validation, preserve the original `idempotency_key`, correct only the identified invalid field, and retry once. Check the response and report success or failure explicitly; do not claim the checkpoint was saved after an error.
 - Omit optional fields instead of sending `null` or an empty string.

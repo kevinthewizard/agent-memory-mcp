@@ -188,6 +188,22 @@ test('MCP stdio 도구 호출과 프로젝트 경계', async () => {
     assert.equal(durable.isError,undefined);
     const checkpoint = await client.callTool({name:'save_checkpoint',arguments:{project_id:p.id,work_item_id:null,issue_key:'AGENT-NULL',title:'Checkpoint with null alternatives',session_id:session.id,summary:'Null optional fields are normalized',decisions:null,files:null,verification:null,next_steps:null,due_at:null,status:null,idempotency_key:crypto.randomUUID()}});
     assert.equal(checkpoint.isError,undefined);
+    const relaxedPayload = {
+      project_id:p.id,
+      session_id:session.id,
+      status:'done',
+      title:'DRAM 현물가와 반도체주 상관관계 분석',
+      summary:'최근 상관관계를 분석하고 시나리오를 산출했다.',
+      decisions:[{summary:'과거 롤링 수익률 범위로 제시했다.'}],
+      verification:[{summary:'현물지수와 주가 데이터를 정렬했다.'}],
+      due_at:'2026-12-13T02:52:01.625+09:00',
+      idempotency_key:crypto.randomUUID()
+    };
+    const relaxed = await client.callTool({name:'save_checkpoint',arguments:relaxedPayload});
+    assert.equal(relaxed.isError,undefined);
+    const repeated = await client.callTool({name:'save_checkpoint',arguments:relaxedPayload});
+    assert.equal(repeated.isError,undefined);
+    assert.match(repeated.content[0].text,/\"repeated\":true/);
     const context = await client.callTool({name:'get_context',arguments:{project_id:p.id}});
     assert.match(context.content[0].text,/한국어 사용/);
     const denied = await client.callTool({name:'get_context',arguments:{project_id:crypto.randomUUID()}});

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.6
+
+- Allow `save_checkpoint` to create a stable work item from title or summary when work-item fields are omitted.
+- Accept decision and verification object arrays and preserve checkpoint idempotency behavior.
+- Document the relaxed checkpoint requirements and add MCP regression coverage.
+
 ## 0.9.5
 
 - Gate bundled Agent Memory usage instructions by the enabled workspace state.
