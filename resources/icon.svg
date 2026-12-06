@@ -1,13 +1,52 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#2563EB"/>
-  <rect x="30" y="24" width="68" height="80" rx="12" fill="#FFFFFF"/>
-  <rect x="42" y="38" width="44" height="8" rx="4" fill="#93C5FD"/>
-  <rect x="42" y="54" width="44" height="8" rx="4" fill="#93C5FD"/>
-  <rect x="42" y="70" width="44" height="8" rx="4" fill="#93C5FD"/>
-  <circle cx="36" cy="42" r="5" fill="#2563EB"/>
-  <circle cx="36" cy="58" r="5" fill="#2563EB"/>
-  <circle cx="36" cy="74" r="5" fill="#2563EB"/>
-  <path d="M36 47v6M36 63v6" fill="none" stroke="#2563EB" stroke-width="4" stroke-linecap="round"/>
-  <path d="M64 88v8" fill="none" stroke="#2563EB" stroke-width="6" stroke-linecap="round"/>
-  <circle cx="64" cy="101" r="7" fill="#93C5FD"/>
+  <defs>
+    <linearGradient id="bg" x1="18" y1="10" x2="110" y2="118" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#17295B"/>
+      <stop offset="0.58" stop-color="#101D43"/>
+      <stop offset="1" stop-color="#071126"/>
+    </linearGradient>
+    <linearGradient id="core" x1="43" y1="39" x2="84" y2="91" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9CF2FF"/>
+      <stop offset="0.48" stop-color="#55C7FF"/>
+      <stop offset="1" stop-color="#7A78FF"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="28" y1="24" x2="102" y2="106" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B9F7FF"/>
+      <stop offset="1" stop-color="#6C75FF"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <rect x="1.5" y="1.5" width="125" height="125" rx="26.5" fill="none" stroke="#63D3FF" stroke-opacity=".24" stroke-width="3"/>
+
+  <circle cx="64" cy="64" r="43" fill="none" stroke="url(#rim)" stroke-width="2" stroke-opacity=".34"/>
+  <circle cx="64" cy="64" r="34" fill="none" stroke="#77DFFF" stroke-width="1.5" stroke-opacity=".18" stroke-dasharray="3 7"/>
+
+  <g fill="none" stroke="#72DFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".82">
+    <path d="M39 50L48 55M39 78L48 73M89 50L80 55M89 78L80 73"/>
+    <path d="M64 28V43M64 85V100"/>
+  </g>
+
+  <g filter="url(#glow)">
+    <circle cx="39" cy="50" r="6" fill="#A7F4FF"/>
+    <circle cx="39" cy="78" r="6" fill="#71CFFF"/>
+    <circle cx="89" cy="50" r="6" fill="#8985FF"/>
+    <circle cx="89" cy="78" r="6" fill="#A7F4FF"/>
+    <circle cx="64" cy="28" r="5" fill="#D2FBFF"/>
+    <circle cx="64" cy="100" r="5" fill="#7A78FF"/>
+  </g>
+
+  <path d="M64 39L82 49.5V69L64 79.5L46 69V49.5L64 39Z" fill="#09142F" stroke="url(#rim)" stroke-width="3"/>
+  <path d="M64 39L64 59.5M46 49.5L64 59.5L82 49.5M64 79.5V59.5" fill="none" stroke="#72DFFF" stroke-width="2" stroke-opacity=".7"/>
+  <path d="M64 47L73.5 52.5V63L64 68.5L54.5 63V52.5L64 47Z" fill="url(#core)" filter="url(#glow)"/>
+  <circle cx="64" cy="59" r="4" fill="#F1FDFF"/>
+
+  <circle cx="64" cy="64" r="47" fill="none" stroke="#FFFFFF" stroke-opacity=".05" stroke-width="1"/>
 </svg>

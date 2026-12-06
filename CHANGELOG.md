@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.7
+
+- Replace the document-style extension icon with a symbolic neural memory core.
+- Update the VS Code activity-bar icon to match the memory-core design.
+- Refresh the 128x128 Marketplace package icon.
+
 ## 0.9.6
 
 - Allow `save_checkpoint` to create a stable work item from title or summary when work-item fields are omitted.
