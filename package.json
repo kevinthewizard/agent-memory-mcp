@@ -2,7 +2,7 @@
   "name": "agent-memory-mcp",
   "displayName": "Agent Memory MCP",
   "description": "Local long-term memory and work history for AI agents in VS Code.",
-  "version": "0.9.8",
+  "version": "1.0.0",
   "publisher": "KevinSeo",
   "author": "Kevin Seo",
   "license": "MIT",
@@ -98,10 +98,6 @@
       {
         "command": "agentMemory.disable",
         "title": "Agent Memory MCP: Disable for Workspace"
-      },
-      {
-        "command": "agentMemory.status",
-        "title": "Agent Memory MCP: Show Status"
       },
       {
         "command": "agentMemory.sync",

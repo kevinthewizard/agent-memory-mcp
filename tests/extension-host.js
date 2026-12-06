@@ -13,6 +13,8 @@ exports.run = async function () {
   assert.ok(commands.includes('agentMemory.enable'));
   assert.ok(commands.includes('agentMemory.manage'));
   assert.ok(commands.includes('agentMemory.importHistory'));
+  assert.ok(commands.includes('agentMemory.dashboard'));
+  assert.ok(!commands.includes('agentMemory.status'));
   if (process.env.AGENT_TEST_RESULT) fs.writeFileSync(process.env.AGENT_TEST_RESULT,'passed');
   console.log('Agent Memory MCP extension activation passed');
 };

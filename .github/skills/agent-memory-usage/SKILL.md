@@ -77,7 +77,7 @@ Tell the user that **Enable is required** and what it does before they confirm:
 
 Then ask them to:
 
-1. Open the Command Palette and run **Agent Memory MCP: Enable for Workspace**.
+1. Open **Agent Memory MCP: Enable for Workspace** from the Command Palette or click **Enable for Workspace** in the Activity Bar view.
 2. Review the data location and choose **Enable**.
 3. **Start a new Copilot chat session** and enable the `agentMemory` MCP server
    if VS Code asks (**MCP: List Servers** shows its state). Sessions that began
@@ -95,8 +95,8 @@ them. Disable each workspace before uninstalling the extension.
 
 Call `agentMemory-get_context` with the `project_id` from the
 "Agent Memory MCP context" block injected at session start. If that block is
-absent, ask the user to start a new session; **Show Status** displays the
-project ID for a read-only check. Report which checks passed, and treat setup
+absent, ask the user to start a new session; open **Agent Memory MCP: Show Dashboard**
+for a read-only project view. Report which checks passed, and treat setup
 as incomplete until the call succeeds.
 
 ### Troubleshooting
@@ -130,6 +130,30 @@ What this skill adds:
 | "Save a checkpoint" | First confirm what changed, which commands ran, and their results. Then reuse the existing work item (via `search_history`) rather than creating another. |
 | "What do you remember?" | `get_context`; summarize and label stale or unverified items. |
 | "Forget / delete this" | There is no delete tool. Point the user to **Manage Memories**. |
+
+## Tool workflow
+
+For continuation work:
+
+1. Call `get_context` with the `project_id` and, when useful, `task_hint`.
+2. Call `search_history` with an exact issue key or file path for a specific task.
+3. Inspect the current branch, changed files, tests, and relevant source before acting.
+4. Distinguish verified current evidence from recalled or unverified history.
+5. If multiple work items remain plausible, ask the user which one to continue.
+
+Before `remember`:
+
+- Confirm whether it is a `user` preference or a `project` instruction.
+- Use `explicit` only for a clear user instruction.
+- Use `inferred` and `pending_review` when a preference is inferred rather than directly stated.
+- Omit `expires_at` and `valid_from` unless there is an explicit date range.
+
+Before `save_checkpoint`:
+
+- Search for an existing issue key or work item before creating a new title/key.
+- Include actual verification rather than claiming success.
+- Include only short, factual, actionable `decisions`, `files`, `verification`, and `next_steps`.
+- Preserve the original `idempotency_key` when retrying the same checkpoint.
 
 Practical notes:
 

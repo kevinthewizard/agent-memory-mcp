@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0
+
+- Replace raw session, file activity, and commit sidebar categories with Resume, Needs Attention, Work, Memories, and Project actions.
+- Add resumable checkpoint and attention summary data to the dashboard.
+- Add direct Continue and Save checkpoint actions to the dashboard header.
+- Remove always-visible Continue and Save actions from the top of the activity-bar sidebar.
+- Place Save checkpoint under Work and place Continue in Copilot under the latest Resume checkpoint.
+- Change Sync Project to report a concise VS Code notification instead of opening an Untitled JSON document.
+- Remove the redundant Show Status command and replace the sidebar Project status entry with Show Dashboard.
+- Guard dashboard and sidebar attention rendering when the attention payload is missing or incomplete.
+- Add explicit MCP tool workflow guidance for context retrieval, history search, memory writes, checkpoint saves, and verification evidence.
+- Make Enable restore the project before installing hooks and roll the project back if hook installation fails.
+- Connect the Enable for Workspace sidebar item to the exact same agentMemory.enable command used from the Command Palette.
+
 ## 0.9.8
 
 - Remove white corner artifacts from the Marketplace PNG icon.

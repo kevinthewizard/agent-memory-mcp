@@ -28,20 +28,47 @@ function fill(id, rows, empty) {
 }
 
 function render(data) {
-  const { project, counts, work_items, checkpoints, memories, sessions, commits, observations }=data;
+  data=data || {};
+  const project=data.project || {display_name:'Project'};
+  const counts={active_memories:0,pending_memories:0,open_work:0,overdue_work:0,attention:0,...(data.counts || {})};
+  const work_items=Array.isArray(data.work_items)?data.work_items:[];
+  const checkpoints=Array.isArray(data.checkpoints)?data.checkpoints:[];
+  const memories=Array.isArray(data.memories)?data.memories:[];
+  const resume=data.resume || null;
+  const attention=data.attention || {pending_memories:0,overdue_work:0,missing_verification:0,expiring_soon:0};
   text(byId('project'),project.display_name);
   text(byId('active-count'),counts.active_memories);
   text(byId('pending-count'),counts.pending_memories ? `${counts.pending_memories} pending review` : 'No pending reviews');
   text(byId('work-count'),counts.open_work);
   text(byId('overdue-count'),counts.overdue_work ? `${counts.overdue_work} overdue` : 'None overdue');
-  text(byId('session-count'),counts.sessions);
-  text(byId('last-session'),sessions[0] ? `Latest ${date(sessions[0].started_at)}` : 'No sessions');
+  text(byId('attention-count'),counts.attention || 0);
+  const attentionDetails=[];
+  if (attention.pending_memories) attentionDetails.push(`${attention.pending_memories} pending memory`);
+  if (attention.overdue_work) attentionDetails.push(`${attention.overdue_work} overdue`);
+  if (attention.expiring_soon) attentionDetails.push(`${attention.expiring_soon} expiring`);
+  text(byId('attention-detail'),attentionDetails.join(' · ') || 'Nothing needs attention');
+  const stepText = value => value?.detail || value?.summary || value?.status || (typeof value === 'string' ? value : '');
+  if (resume) {
+    const next = (resume.next_steps || []).map(stepText).filter(Boolean).join(' · ');
+    const verification = (resume.verification || []).map(stepText).filter(Boolean).join(' · ');
+    const meta=[resume.issue_key,date(resume.created_at),resume.branch,resume.head_commit ? resume.head_commit.slice(0,8) : ''].filter(Boolean).join(' · ');
+    const detail=[resume.summary,next ? `Next: ${next}` : '',verification ? `Verification: ${verification}` : ''].filter(Boolean).join('\n');
+    fill('resume-list',[row(resume.title || resume.issue_key,'Resume',meta,detail)],'No checkpoint saved.');
+  } else {
+    fill('resume-list',[],'No checkpoint saved.');
+  }
   const status = {open:'Open',in_progress:'In progress',done:'Done'};
   fill('work-list',work_items.slice(0,8).map(item => {
     const overdue=item.status !== 'done' && item.due_at && new Date(item.due_at).getTime()<=Date.now();
     return row(item.title,overdue?'Overdue':(status[item.status] || item.status),[item.issue_key,item.due_at ? `Due ${date(item.due_at)}` : ''].filter(Boolean).join(' · '),'',overdue);
   }),'No work items saved.');
   fill('checkpoint-list',checkpoints.slice(0,5).map(item=>row(item.title,item.issue_key,date(item.created_at),item.summary)),'No checkpoints saved.');
+  const attentionRows=[];
+  if (attention.pending_memories) attentionRows.push(row(`${attention.pending_memories} memory review${attention.pending_memories === 1 ? '' : 's'} pending`,'Review','','Approve or edit pending memories.',true));
+  if (attention.overdue_work) attentionRows.push(row(`${attention.overdue_work} overdue work item${attention.overdue_work === 1 ? '' : 's'}`,'Overdue','','Update the deadline or complete the work.',true));
+  if (attention.expiring_soon) attentionRows.push(row(`${attention.expiring_soon} memory${attention.expiring_soon === 1 ? '' : 's'} expire within 14 days`,'Expiring','','Review validity and renewal.'));
+  if (attention.missing_verification) attentionRows.push(row(`${attention.missing_verification} checkpoint${attention.missing_verification === 1 ? '' : 's'} lack verification`,'Verify','','Record current test or validation results.',true));
+  fill('attention-list',attentionRows,'Nothing needs attention.');
   fill('memory-list',memories.slice(0,7).map(item=>{
     const expired=item.expires_at && new Date(item.expires_at).getTime()<=Date.now();
     const future=item.valid_from && new Date(item.valid_from).getTime()>Date.now();
@@ -49,8 +76,6 @@ function render(data) {
     const meta=[item.scope === 'user' ? 'User' : 'Project',item.kind === 'preference' ? 'Preference' : 'Instruction',item.expires_at ? `Expires ${date(item.expires_at)}` : ''].filter(Boolean).join(' · ');
     return row(item.text,label,meta,'',item.status === 'pending_review');
   }),'No memories saved.');
-  const activities=[...commits.map(item=>({time:item.committed_at,title:item.subject,detail:item.commit_hash.slice(0,8)})),...observations.filter(item=>item.event_type !== 'agentStop').map(item=>({time:item.observed_at,title:item.event_type.startsWith('file:') ? 'File changed' : 'Session activity',detail:item.event_type}))].sort((a,b)=>String(b.time).localeCompare(String(a.time))).slice(0,7);
-  fill('activity-list',activities.map(item=>row(item.title,'',date(item.time),item.detail)),'No activity recorded.');
   text(byId('updated'),date(data.updated_at));
   byId('notice').hidden=true;
 }
@@ -60,6 +85,7 @@ window.addEventListener('message',event=>{
   if (event.data.type === 'error') { text(byId('notice'),event.data.message); byId('notice').hidden=false; }
 });
 byId('refresh').addEventListener('click',()=>vscode.postMessage({command:'refresh'}));
+byId('continue').addEventListener('click',()=>vscode.postMessage({command:'continue'}));
 byId('manage').addEventListener('click',()=>vscode.postMessage({command:'manage'}));
 byId('save').addEventListener('click',()=>vscode.postMessage({command:'save'}));
 vscode.postMessage({command:'ready'});

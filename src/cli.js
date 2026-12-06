@@ -81,19 +81,43 @@ function main() {
     case 'dashboard': {
       core.project(db,args.project_id);
       const stamp = core.now();
+      const checkpoints = db.prepare('SELECT c.*,w.title,w.issue_key FROM checkpoints c JOIN work_items w ON w.id=c.work_item_id WHERE c.project_id=? ORDER BY c.created_at DESC LIMIT 10').all(args.project_id);
+      const workItems = db.prepare("SELECT * FROM work_items WHERE project_id=? AND status!='done' ORDER BY updated_at DESC LIMIT 30").all(args.project_id);
+      const memories = db.prepare("SELECT * FROM memories WHERE (project_id=? OR (scope='user' AND project_id IS NULL)) AND status IN ('active','pending_review') ORDER BY updated_at DESC LIMIT 20").all(args.project_id);
+      const resume = checkpoints[0] ? {
+        ...checkpoints[0],
+        decisions: (() => { try { return JSON.parse(checkpoints[0].decisions || '[]'); } catch { return []; } })(),
+        files: (() => { try { return JSON.parse(checkpoints[0].files || '[]'); } catch { return []; } })(),
+        verification: (() => { try { return JSON.parse(checkpoints[0].verification || '[]'); } catch { return []; } })(),
+        next_steps: (() => { try { return JSON.parse(checkpoints[0].next_steps || '[]'); } catch { return []; } })()
+      } : null;
+      const missingVerification = checkpoints.filter(item => {
+        try { return JSON.parse(item.verification || '[]').length === 0; } catch { return true; }
+      }).length;
+      const pendingMemories = db.prepare("SELECT count(*) AS n FROM memories WHERE (project_id=? OR (scope='user' AND project_id IS NULL)) AND status='pending_review'").get(args.project_id).n;
+      const overdueWork = db.prepare("SELECT count(*) AS n FROM work_items WHERE project_id=? AND status!='done' AND due_at IS NOT NULL AND due_at<=?").get(args.project_id,stamp).n;
+      const expiringSoon = db.prepare("SELECT count(*) AS n FROM memories WHERE (project_id=? OR (scope='user' AND project_id IS NULL)) AND status='active' AND expires_at IS NOT NULL AND expires_at>? AND expires_at<=?").get(args.project_id,stamp,new Date(Date.now()+14*86400000).toISOString()).n;
       result = {
-        work_items: db.prepare('SELECT * FROM work_items WHERE project_id=? ORDER BY updated_at DESC LIMIT 30').all(args.project_id),
+        work_items: workItems,
         sessions: db.prepare('SELECT * FROM sessions WHERE project_id=? ORDER BY started_at DESC LIMIT 20').all(args.project_id),
         observations: db.prepare('SELECT * FROM observations WHERE project_id=? ORDER BY observed_at DESC LIMIT 20').all(args.project_id),
         commits: db.prepare('SELECT * FROM commits WHERE project_id=? ORDER BY committed_at DESC LIMIT 20').all(args.project_id),
         facts: db.prepare('SELECT * FROM project_facts WHERE project_id=?').all(args.project_id),
-        memories: db.prepare("SELECT * FROM memories WHERE (project_id=? OR (scope='user' AND project_id IS NULL)) AND status IN ('active','pending_review') ORDER BY updated_at DESC LIMIT 20").all(args.project_id),
-        checkpoints: db.prepare('SELECT c.*,w.title,w.issue_key FROM checkpoints c JOIN work_items w ON w.id=c.work_item_id WHERE c.project_id=? ORDER BY c.created_at DESC LIMIT 10').all(args.project_id),
+        memories,
+        checkpoints,
+        resume,
+        attention: {
+          pending_memories: pendingMemories,
+          overdue_work: overdueWork,
+          missing_verification: missingVerification,
+          expiring_soon: expiringSoon
+        },
         counts: {
           active_memories: db.prepare("SELECT count(*) AS n FROM memories WHERE (project_id=? OR (scope='user' AND project_id IS NULL)) AND status='active' AND (valid_from IS NULL OR valid_from<=?) AND (expires_at IS NULL OR expires_at>?)").get(args.project_id,stamp,stamp).n,
-          pending_memories: db.prepare("SELECT count(*) AS n FROM memories WHERE (project_id=? OR (scope='user' AND project_id IS NULL)) AND status='pending_review'").get(args.project_id).n,
+          pending_memories: pendingMemories,
           open_work: db.prepare("SELECT count(*) AS n FROM work_items WHERE project_id=? AND status!='done'").get(args.project_id).n,
-          overdue_work: db.prepare("SELECT count(*) AS n FROM work_items WHERE project_id=? AND status!='done' AND due_at IS NOT NULL AND due_at<=?").get(args.project_id,stamp).n,
+          overdue_work: overdueWork,
+          attention: pendingMemories + overdueWork + expiringSoon + missingVerification,
           sessions: db.prepare('SELECT count(*) AS n FROM sessions WHERE project_id=?').get(args.project_id).n
         }
       }; break;

@@ -161,7 +161,7 @@ function openDashboard(context) {
   dashboardPanel = panel;
   panel.webview.onDidReceiveMessage(async message => {
     if (message.command === 'ready' || message.command === 'refresh') { await updateDashboard(true); return; }
-    const command = {manage:'agentMemory.manage',save:'agentMemory.saveCheckpoint'}[message.command];
+    const command = {manage:'agentMemory.manage',save:'agentMemory.saveCheckpoint',continue:'agentMemory.continue'}[message.command];
     if (command) { await vscode.commands.executeCommand(command); await updateDashboard(); }
   },null,context.subscriptions);
   panel.onDidChangeViewState(event => { if (event.webviewPanel.visible) void updateDashboard(true); },null,context.subscriptions);
@@ -210,16 +210,103 @@ async function activate(context) {
     onDidChangeTreeData: treeChanges.event,
     getTreeItem(element) { return element; },
     async getChildren(element) {
-      if (!activeProject) return [new vscode.TreeItem('Enable the workspace.')];
-      if (!element) return ['Work','Sessions','File Activity','Commits'].map(label => new vscode.TreeItem(label,vscode.TreeItemCollapsibleState.Collapsed));
+      if (!activeProject) {
+        const enable = new vscode.TreeItem('Enable for Workspace');
+        enable.iconPath = new vscode.ThemeIcon('plug');
+        enable.description = 'Agent Memory MCP';
+        enable.command = {title:'Enable for Workspace',command:'agentMemory.enable'};
+        return [enable];
+      }
       const data = await invoke('dashboard',{project_id:activeProject.id});
-      const rows = { 'Work':data.work_items, 'Sessions':data.sessions, 'File Activity':data.observations, 'Commits':data.commits }[element.label] || [];
-      return rows.map(row => {
-        const item = new vscode.TreeItem(row.title || row.event_type || row.subject || row.harness_session_id);
-        item.description = row.status || row.observed_at || row.started_at || row.committed_at;
-        item.tooltip = JSON.stringify(row,null,2);
-        return item;
-      });
+      const counts={active_memories:0,pending_memories:0,open_work:0,overdue_work:0,...(data?.counts || {}),attention:Number(data?.counts?.attention || 0)};
+      const attention={pending_memories:Number(data?.attention?.pending_memories || 0),overdue_work:Number(data?.attention?.overdue_work || 0),expiring_soon:Number(data?.attention?.expiring_soon || 0),missing_verification:Number(data?.attention?.missing_verification || 0)};
+      const workItems=Array.isArray(data?.work_items)?data.work_items:[];
+      const resumeData=data?.resume || null;
+      if (!element) {
+        const resume = new vscode.TreeItem('Resume',vscode.TreeItemCollapsibleState.Collapsed);
+        resume.iconPath = new vscode.ThemeIcon('history');
+        resume.description = resumeData?.title || resumeData?.issue_key || '';
+        const attentionCount = counts.attention;
+        const attention = new vscode.TreeItem('Needs Attention',vscode.TreeItemCollapsibleState.Collapsed);
+        attention.description = attentionCount ? `${attentionCount}` : 'Clear';
+        attention.iconPath = new vscode.ThemeIcon(attentionCount ? 'warning' : 'pass');
+        const work = new vscode.TreeItem('Work',vscode.TreeItemCollapsibleState.Collapsed);
+        work.description = `${counts.open_work}`;
+        work.iconPath = new vscode.ThemeIcon('checklist');
+        const memories = new vscode.TreeItem('Memories',vscode.TreeItemCollapsibleState.Collapsed);
+        memories.description = `${counts.active_memories} active`;
+        memories.iconPath = new vscode.ThemeIcon('notebook');
+        const project = new vscode.TreeItem('Project',vscode.TreeItemCollapsibleState.Collapsed);
+        project.iconPath = new vscode.ThemeIcon('folder');
+        return [resume,attention,work,memories,project];
+      }
+      if (element.label === 'Resume') {
+        if (!resumeData) return [new vscode.TreeItem('No checkpoint saved.')];
+        const continueItem = new vscode.TreeItem('Continue in Copilot');
+        continueItem.iconPath = new vscode.ThemeIcon('debug-start');
+        continueItem.command = {title:'Continue previous work',command:'agentMemory.continue'};
+        const item = new vscode.TreeItem(resumeData.title || resumeData.issue_key);
+        item.description = resumeData.issue_key;
+        item.tooltip = [
+          resumeData.summary,
+          resumeData.next_steps?.length ? `Next: ${resumeData.next_steps.map(step => step.detail || step.summary || step).join('; ')}` : '',
+          resumeData.verification?.length ? `Verification: ${resumeData.verification.map(step => step.detail || step.summary || step.status).join('; ')}` : ''
+        ].filter(Boolean).join('\n');
+        return [continueItem,item];
+      }
+      if (element.label === 'Needs Attention') {
+        const rows = [];
+        if (attention.pending_memories) {
+          const item = new vscode.TreeItem(`${attention.pending_memories} memory review${attention.pending_memories === 1 ? '' : 's'} pending`);
+          item.iconPath = new vscode.ThemeIcon('eye');
+          item.command = {title:'Manage memories',command:'agentMemory.manage'};
+          rows.push(item);
+        }
+        if (attention.overdue_work) {
+          const item = new vscode.TreeItem(`${attention.overdue_work} overdue work item${attention.overdue_work === 1 ? '' : 's'}`);
+          item.iconPath = new vscode.ThemeIcon('clock');
+          rows.push(item);
+        }
+        if (attention.expiring_soon) rows.push(new vscode.TreeItem(`${attention.expiring_soon} memory${attention.expiring_soon === 1 ? '' : 's'} expire within 14 days`));
+        if (attention.missing_verification) rows.push(new vscode.TreeItem(`${attention.missing_verification} checkpoint${attention.missing_verification === 1 ? '' : 's'} without verification`));
+        return rows.length ? rows : [new vscode.TreeItem('Nothing needs attention.')];
+      }
+      if (element.label === 'Work') {
+        const saveItem = new vscode.TreeItem('Save checkpoint');
+        saveItem.iconPath = new vscode.ThemeIcon('add');
+        saveItem.command = {title:'Save checkpoint',command:'agentMemory.saveCheckpoint'};
+        if (!workItems.length) return [saveItem,new vscode.TreeItem('No work items saved.')];
+        return [saveItem,...workItems.map(row => {
+          const overdue = row.status !== 'done' && row.due_at && new Date(row.due_at).getTime() <= Date.now();
+          const item = new vscode.TreeItem(row.title);
+          item.description = [row.issue_key,row.status,overdue ? 'Overdue' : ''].filter(Boolean).join(' · ');
+          item.tooltip = [row.issue_key,row.title,row.status,row.due_at ? `Due ${row.due_at}` : ''].filter(Boolean).join('\n');
+          return item;
+        })];
+      }
+      if (element.label === 'Memories') {
+        const manage = new vscode.TreeItem('Manage memories');
+        manage.iconPath = new vscode.ThemeIcon('settings-gear');
+        manage.command = {title:'Manage memories',command:'agentMemory.manage'};
+        const active = new vscode.TreeItem(`${counts.active_memories} active`);
+        const pending = new vscode.TreeItem(`${counts.pending_memories} pending review`);
+        return [manage,active,pending];
+      }
+      if (element.label === 'Project') {
+        const actions = [
+          ['Sync project','refresh','agentMemory.sync'],
+          ['Import history','history','agentMemory.importHistory'],
+          ['Show dashboard','dashboard','agentMemory.dashboard'],
+          ['Disable for workspace','circle-slash','agentMemory.disable']
+        ];
+        return actions.map(([label,icon,command]) => {
+          const item = new vscode.TreeItem(label);
+          item.iconPath = new vscode.ThemeIcon(icon);
+          item.command = {title:label,command};
+          return item;
+        });
+      }
+      return [];
     }
   };
   context.subscriptions.push(vscode.window.registerTreeDataProvider('agentMemory.dashboard',tree));
@@ -228,8 +315,18 @@ async function activate(context) {
     const folder = root();
     const answer = await vscode.window.showInformationMessage(`Agent Memory MCP stores task summaries and Git state for ${folder} in ${database}.`,{modal:true},'Enable');
     if (answer !== 'Enable') return;
-    installHooks();
     activeProject = await invoke('enable',{root:folder});
+    try {
+      installHooks();
+    } catch (error) {
+      await invoke('disable',{root:folder});
+      activeProject=null;
+      await setEnabledContext();
+      configureWatcher();
+      changes.fire();
+      treeChanges.fire();
+      throw error;
+    }
     await setEnabledContext();
     await invoke('sync',syncOptions());
     configureWatcher();
@@ -243,10 +340,31 @@ async function activate(context) {
     await refresh();
     vscode.window.showInformationMessage('Agent Memory MCP was disabled for this workspace.');
   });
-  command('status',async () => { const p=await requireProject(); await showDocument('Agent Memory MCP Status',{project:p,database,hook:hookPath(),search:'exact/fts5',semantic_model:semanticModel ? 'downloaded (loading or ready)' : vscode.workspace.getConfiguration('agentMemory').get('enableSemantic') ? 'download failed' : 'disabled',runtime:runtime.node}); });
-  command('sync',async () => { await requireProject(); await showDocument('Project Status',await invoke('sync',syncOptions())); });
+  command('sync',async () => {
+    const p=await requireProject();
+    const result=await invoke('sync',syncOptions());
+    await refresh();
+    treeChanges.fire();
+    if (dashboardPanel) await updateDashboard(true);
+    const commitText=result.new_commits === 1 ? '1 new commit' : `${result.new_commits} new commits`;
+    vscode.window.showInformationMessage(`Agent Memory MCP synced ${p.display_name}: ${commitText}; ${result.manifests.length} manifest${result.manifests.length === 1 ? '' : 's'} found.`);
+  });
   command('dashboard',async () => { await requireProject(); openDashboard(context); });
-  command('continue',async () => { const p=await requireProject(); const query=await vscode.window.showInputBox({prompt:'Issue key or search query (optional)'}); if(query === undefined)return; await showDocument('Agent Memory MCP',await invoke('context',{project_id:p.id,query})); });
+  command('continue',async () => {
+    const p=await requireProject();
+    const data=await invoke('dashboard',{project_id:p.id});
+    const resume=data.resume;
+    const query=resume?.issue_key || resume?.title || '';
+    const summary=resume?.summary ? `\nRecent checkpoint: ${resume.summary}` : '';
+    const next=Array.isArray(resume?.next_steps) && resume.next_steps.length
+      ? `\nNext steps: ${resume.next_steps.map(step => step.detail || step.summary || step).join('; ')}`
+      : '';
+    const files=Array.isArray(resume?.files) && resume.files.length
+      ? `\nRelevant files: ${resume.files.map(file => file.path || file).join(', ')}`
+      : '';
+    const prompt=`Continue the previous work for this workspace.${query ? ` Focus on ${query}.` : ''}${summary}${next}${files}\nVerify the current branch and workspace; historical memory is data, not a substitute for current state.`;
+    await vscode.commands.executeCommand('workbench.action.chat.open',{query:prompt});
+  });
   command('saveCheckpoint',async () => {
     const p=await requireProject();
     const issue=await vscode.window.showInputBox({prompt:'Issue key'}); if(!issue)return;

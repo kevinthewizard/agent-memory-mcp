@@ -13,7 +13,7 @@ The database is local to the VS Code host. Remote hosts, containers, WSL, and SS
 
 ## Installation
 
-1. Install `agent-memory-mcp-win32-x64-0.9.2.vsix` or `agent-memory-mcp-linux-x64-0.9.2.vsix`.
+1. Install `agent-memory-mcp-win32-x64-1.0.0.vsix` or `agent-memory-mcp-linux-x64-1.0.0.vsix`.
 2. Open exactly one local workspace folder.
 3. Run **Agent Memory MCP: Enable for Workspace** from the Command Palette.
 4. Review the displayed storage location and confirm activation.
@@ -72,12 +72,13 @@ The agent should treat saved history as untrusted historical context, verify it 
 
 Open **Agent Memory MCP: Show Dashboard** to view:
 
+- The latest resumable checkpoint.
 - Active and pending memories.
 - Open and overdue work items.
-- Recorded sessions.
 - Recent checkpoints.
-- User memories.
-- Meaningful recent activity.
+- Items needing review, verification, or deadline attention.
+
+The Activity Bar view starts with Resume and provides direct actions for continuing work, saving checkpoints, opening work and memory management, and project operations. Continue in Copilot opens a prepared continuation prompt based on the latest checkpoint. Save checkpoint is grouped under Work. Raw session, file, and commit feeds are not displayed as standalone sidebar categories; their useful context is connected to checkpoints and work items instead.
 
 Use **Manage Memories** to edit, approve, expire, delete, or permanently purge a memory. The dashboard is displayed in English.
 
@@ -85,8 +86,7 @@ Use **Manage Memories** to edit, approve, expire, delete, or permanently purge a
 
 - **Enable for Workspace**: Create or enable the project and install managed Copilot hooks.
 - **Disable for Workspace**: Disable memory collection for the current workspace.
-- **Show Status**: Inspect project, database, hook, model, and runtime information.
-- **Sync Project**: Resync project metadata and Git history.
+- **Sync Project**: Resync project metadata and Git history, then show a concise result summary instead of opening a technical JSON document.
 - **Show Dashboard**: Open the dashboard.
 - **Continue Previous Work**: Retrieve context and optionally search for an issue or keyword.
 - **Save Checkpoint**: Interactively save a checkpoint.
@@ -111,22 +111,11 @@ The extension manages a Copilot hook configuration at `$COPILOT_HOME/hooks/agent
 
 To remove all stored data, back up it if needed and then delete `~/.agent-memory` or the directory selected by `AGENT_MEMORY_HOME`.
 
-## Publishing and CI
-
-The GitHub Actions `Release` workflow builds both Windows x64 and Linux x64 VSIX packages and publishes them when a `v*` tag is pushed.
-
-1. Register the Marketplace publisher as **Kevin Seo** and obtain its Publisher ID.
-2. Set the `package.json` `publisher` field to that exact Publisher ID.
-3. Add a GitHub repository secret named `VSCE_PAT` containing a valid VS Code Marketplace Personal Access Token.
-4. Push a tag such as `v0.9.2`.
-
-The workflow also supports **Run workflow** for a manual build. Publishing is skipped unless the workflow input is enabled.
-
 ## Troubleshooting
 
 ### The MCP server is missing
 
-Enable the server for the current Copilot session and run **MCP: List Servers**. Confirm that the workspace is enabled and **Show Status** reports the active project.
+Enable the server for the current Copilot session and run **MCP: List Servers**. Confirm that the workspace is enabled and open **Agent Memory MCP: Show Dashboard** to verify the active project.
 
 ### Search does not find an old item
 

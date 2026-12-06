@@ -69,6 +69,29 @@ test('hook 프로세스가 JSON으로 시작 컨텍스트와 종료 관측을 �
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
 
+test('프로젝트 disable 후 enable로 재활성화된다', () => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agent-reactivate-'));
+  const file=path.join(dir,'memory.sqlite');
+  const run=(command,root)=>spawnSync(process.execPath,[path.join(__dirname,'..','src','cli.js'),command],{input:JSON.stringify({root}),encoding:'utf8',env:{...process.env,AGENT_MEMORY_DB:file}});
+  try {
+    const enabled=run('enable',dir);
+    assert.equal(enabled.status,0,enabled.stderr);
+    const project=JSON.parse(enabled.stdout);
+    const disabled=run('disable',dir);
+    assert.equal(disabled.status,0,disabled.stderr);
+    assert.equal(JSON.parse(disabled.stdout).disabled,true);
+    const reenabled=run('enable',dir);
+    assert.equal(reenabled.status,0,reenabled.stderr);
+    assert.equal(JSON.parse(reenabled.stdout).id,project.id);
+    const db=core.open(file);
+    assert.equal(core.findByCwd(db,dir)?.id,project.id);
+    assert.equal(db.prepare('SELECT enabled FROM projects WHERE id=?').get(project.id).enabled,1);
+    db.close();
+  } finally {
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
+
 test('이력 가져오기는 같은 파일을 중복 저장하지 않는다', () => {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agent-import-'));
   const root=path.join(dir,'project'); fs.mkdirSync(root);
@@ -165,6 +188,8 @@ test('대시보드는 유효한 기억과 미완료 작업을 정확한 범위�
     assert.equal(result.counts.overdue_work,1);
     assert.equal(result.checkpoints[0].summary,'작업 요약');
     assert.equal(result.memories.some(item=>item.text==='다른 프로젝트'),false);
+    assert.equal(result.resume.issue_key,'AGENT-217');
+    assert.equal(result.attention.overdue_work,1);
   } finally { db.close(); fs.rmSync(dir,{recursive:true,force:true}); }
 });
 
