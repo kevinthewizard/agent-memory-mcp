@@ -48,5 +48,4 @@
   <path d="M64 47L73.5 52.5V63L64 68.5L54.5 63V52.5L64 47Z" fill="url(#core)" filter="url(#glow)"/>
   <circle cx="64" cy="59" r="4" fill="#F1FDFF"/>
 
-  <circle cx="64" cy="64" r="47" fill="none" stroke="#FFFFFF" stroke-opacity=".05" stroke-width="1"/>
 </svg>
