@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.8
+
+- Remove white corner artifacts from the Marketplace PNG icon.
+- Keep the rounded transparent corner treatment consistent with the SVG source.
+
 ## 0.9.7
 
 - Replace the document-style extension icon with a symbolic neural memory core.
