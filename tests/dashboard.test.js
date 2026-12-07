@@ -28,6 +28,7 @@ test('대시보드는 사용자 텍스트를 안전하게 표시하고 버튼 �
   assert.equal(dom.window.document.querySelector('img'),null);
   assert.match(dom.window.document.getElementById('memory-list').textContent,/Pending review/);
   assert.match(dom.window.document.getElementById('resume-list').textContent,/실기기 테스트/);
+  assert.equal(dom.window.document.getElementById('continue').disabled,false);
   assert.doesNotMatch(dom.window.document.body.textContent,/Recorded sessions|Recent activity|agentStop|Session activity|Session started/);
   for (const id of ['refresh','continue','manage','save']) dom.window.document.getElementById(id).click();
   assert.deepEqual(messages,['ready','refresh','continue','manage','save']);
@@ -49,6 +50,7 @@ test('대시보드는 attention 데이터가 없어도 안전하게 빈 상태�
     updated_at:'2026-01-01T00:00:00Z'
   }}}));
   assert.equal(dom.window.document.getElementById('attention-count').textContent,'0');
+  assert.equal(dom.window.document.getElementById('continue').disabled,true);
   assert.equal(dom.window.document.getElementById('attention-detail').textContent,'Nothing needs attention');
   assert.equal(dom.window.document.getElementById('attention-list').textContent,'Nothing needs attention.');
   dom.window.close();

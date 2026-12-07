@@ -179,6 +179,7 @@ test('대시보드는 유효한 기억과 미완료 작업을 정확한 범위�
     core.remember(db,{project_id:p.id,scope:'project',kind:'preference',source_type:'inferred',text:'검토 필요'});
     core.remember(db,{project_id:other.id,scope:'project',kind:'instruction',source_type:'explicit',text:'다른 프로젝트'});
     core.checkpoint(db,{project_id:p.id,session_id:session.id,issue_key:'AGENT-217',title:'대시보드 작업',summary:'작업 요약',due_at:'2020-01-01T00:00:00Z',idempotency_key:crypto.randomUUID()});
+    core.checkpoint(db,{project_id:p.id,session_id:session.id,issue_key:'AGENT-DONE',title:'완료 작업',summary:'완료 이력',status:'done',idempotency_key:crypto.randomUUID()});
     const child=spawnSync(process.execPath,[path.join(__dirname,'..','src','cli.js'),'dashboard'],{input:JSON.stringify({project_id:p.id}),encoding:'utf8',env:{...process.env,AGENT_MEMORY_DB:file}});
     assert.equal(child.status,0,child.stderr);
     const result=JSON.parse(child.stdout);
@@ -186,10 +187,34 @@ test('대시보드는 유효한 기억과 미완료 작업을 정확한 범위�
     assert.equal(result.counts.pending_memories,1);
     assert.equal(result.counts.open_work,1);
     assert.equal(result.counts.overdue_work,1);
-    assert.equal(result.checkpoints[0].summary,'작업 요약');
+    assert.equal(result.checkpoints[0].summary,'완료 이력');
     assert.equal(result.memories.some(item=>item.text==='다른 프로젝트'),false);
     assert.equal(result.resume.issue_key,'AGENT-217');
     assert.equal(result.attention.overdue_work,1);
+    assert.equal(result.attention.missing_verification,1);
+  } finally { db.close(); fs.rmSync(dir,{recursive:true,force:true}); }
+});
+
+test('완료된 Work의 체크포인트는 Resume과 Work에서 제외되고 이력 검색에는 남는다', () => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agent-done-resume-'));
+  const root=path.join(dir,'project');
+  fs.mkdirSync(root);
+  const file=path.join(dir,'memory.sqlite'), db=core.open(file);
+  const p=core.enable(db,root), session=core.startSession(db,p.id,'done-resume-test');
+  try {
+    core.checkpoint(db,{project_id:p.id,session_id:session.id,issue_key:'AGENT-DONE',title:'완료 작업',summary:'완료 이력 요약',status:'done',next_steps:[],idempotency_key:crypto.randomUUID()});
+
+    const child=spawnSync(process.execPath,[path.join(__dirname,'..','src','cli.js'),'dashboard'],{input:JSON.stringify({project_id:p.id}),encoding:'utf8',env:{...process.env,AGENT_MEMORY_DB:file}});
+    assert.equal(child.status,0,child.stderr);
+    const result=JSON.parse(child.stdout);
+    assert.equal(result.resume,null);
+    assert.equal(result.work_items.length,0);
+    assert.equal(result.checkpoints.length,1);
+    assert.equal(result.checkpoints[0].issue_key,'AGENT-DONE');
+    assert.equal(result.attention.missing_verification,0);
+
+    const history=core.search(db,{project_id:p.id,issue_key:'AGENT-DONE',query:'완료 이력 요약',limit:10});
+    assert.equal(history.results.some(item=>item.record_type==='checkpoint' && item.issue_key==='AGENT-DONE'),true);
   } finally { db.close(); fs.rmSync(dir,{recursive:true,force:true}); }
 });
 

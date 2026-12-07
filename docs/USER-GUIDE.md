@@ -46,6 +46,32 @@ The SQLite database is stored at `~/.agent-memory/memory/memory.sqlite`. Set `AG
 
 Search always combines project scope and the user's valid memories. Exact issue keys and file paths take priority. Exact and FTS5 search remain available if semantic search is disabled or the model cannot be loaded.
 
+## Memory Scope
+
+Choose the scope deliberately when calling `remember`:
+
+- `scope="user"` creates a global memory for the current user. It is retrieved across every enabled workspace.
+- `scope="project"` creates a workspace-specific memory. It is retrieved only for the associated project.
+
+Use user scope for stable personal preferences and instructions that should remain valid everywhere. Use project scope for repository conventions, architecture rules, build commands, and task preferences that belong to one workspace.
+
+## Work Item and Checkpoint Lifecycle
+
+A Work Item represents one concrete task. It has `open`, `in_progress`, or `done` status.
+
+1. Create or reuse a Work Item by issue key or existing work item ID.
+2. Set the Work Item to `in_progress` when implementation or investigation starts.
+3. Save checkpoints at meaningful pauses while it is open or in progress. Include the current summary, decisions, relevant files, verification, and next steps.
+4. Set it to `done` only after the requested work is complete.
+
+Completed checkpoints are history, not resumable work:
+
+- **Resume**: latest checkpoint for an open or in-progress Work Item only.
+- **Work**: open and in-progress Work Items only.
+- **Needs Attention**: pending memory reviews, overdue open work, expiring memories, and missing verification for resumable work. A completed checkpoint does not create ordinary attention items.
+- **Recent Checkpoints**: recent history, including completed work.
+- **History search**: searches checkpoints regardless of whether their Work Item is open or done.
+
 ## Using Memory
 
 Ask the agent to remember an important preference or instruction:

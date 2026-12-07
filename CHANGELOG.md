@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1
+
+- Exclude completed work checkpoints from Resume and missing-verification attention.
+- Preserve completed checkpoints in Recent Checkpoints and history search.
+- Keep Work limited to open and in-progress work items.
+- Disable Continue when no resumable checkpoint exists.
+- Document memory scope and Work Item lifecycle for agents and users.
+
 ## 1.0.0
 
 - Replace raw session, file activity, and commit sidebar categories with Resume, Needs Attention, Work, Memories, and Project actions.

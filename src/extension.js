@@ -354,6 +354,10 @@ async function activate(context) {
     const p=await requireProject();
     const data=await invoke('dashboard',{project_id:p.id});
     const resume=data.resume;
+    if (!resume) {
+      vscode.window.showInformationMessage('No resumable checkpoint for this workspace.');
+      return;
+    }
     const query=resume?.issue_key || resume?.title || '';
     const summary=resume?.summary ? `\nRecent checkpoint: ${resume.summary}` : '';
     const next=Array.isArray(resume?.next_steps) && resume.next_steps.length

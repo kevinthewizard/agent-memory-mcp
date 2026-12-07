@@ -54,8 +54,10 @@ function render(data) {
     const meta=[resume.issue_key,date(resume.created_at),resume.branch,resume.head_commit ? resume.head_commit.slice(0,8) : ''].filter(Boolean).join(' · ');
     const detail=[resume.summary,next ? `Next: ${next}` : '',verification ? `Verification: ${verification}` : ''].filter(Boolean).join('\n');
     fill('resume-list',[row(resume.title || resume.issue_key,'Resume',meta,detail)],'No checkpoint saved.');
+    byId('continue').disabled=false;
   } else {
     fill('resume-list',[],'No checkpoint saved.');
+    byId('continue').disabled=true;
   }
   const status = {open:'Open',in_progress:'In progress',done:'Done'};
   fill('work-list',work_items.slice(0,8).map(item => {

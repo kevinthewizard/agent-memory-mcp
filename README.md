@@ -19,6 +19,19 @@ See the [User Guide](docs/USER-GUIDE.md) for installation, configuration, usage,
 
 The extension provides a complete stdio MCP server definition to the connected editor. Forwarding to Copilot depends on the session and editor; see [VS Code's MCP integration guide](https://code.visualstudio.com/api/extension-guides/ai/mcp). MCP tools are model-invoked: storage and recall are not guaranteed for every conversation. Custom agents with restricted tool lists must permit the server's tools. Hooks are specific to Copilot; other MCP clients require a compatible configuration and project identifier.
 
+## Memory and work model
+
+- **User memories** use `scope="user"` and apply across enabled workspaces.
+- **Project memories** use `scope="project"` and apply only to the workspace where they are saved.
+- **Work Items** belong to one workspace and track a concrete task with `open`, `in_progress`, or `done` status.
+- **Checkpoints** belong to a Work Item and preserve a work summary, decisions, files, verification, and next steps.
+- **Resume** contains only the latest checkpoint for open or in-progress work.
+- **Recent Checkpoints** and `search_history` retain completed checkpoints for later inspection.
+- **Work** lists only open or in-progress Work Items.
+- **Needs Attention** contains reviewable exceptions, not completed history.
+
+While work is active, especially while `in_progress`, save checkpoints at meaningful pauses. Mark the Work Item `done` only after completion; its checkpoint remains searchable but is removed from Resume, Work, and ordinary attention summaries.
+
 ## Data and privacy
 
 The local SQLite database is `~/.agent-memory/memory/memory.sqlite` (override the root with `AGENT_MEMORY_HOME`). Enabling a workspace installs `agent-memory.json` under `$COPILOT_HOME/hooks` or `~/.copilot/hooks`. The extension copies its runtime to the data directory so hooks continue to work after an extension update. Disable each workspace before uninstalling to remove the managed hook when no projects remain. Delete the data directory separately if you want to remove stored data and runtimes; back it up first if needed.
