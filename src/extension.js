@@ -107,7 +107,7 @@ async function findEnabledProjects() {
   for (const folder of folders) {
     try {
       const found = await invoke('find',{root:folder.uri.fsPath});
-      if (found && !byId.has(found.id)) byId.set(found.id, found);
+      if (found && !byId.has(found.id)) byId.set(found.id, { ...found, fsPath: folder.uri.fsPath });
     } catch {}
   }
   return Array.from(byId.values());
@@ -132,10 +132,11 @@ function configureWatcher() {
   if (!enabledProjects.length || !vscode.workspace.getConfiguration('agentMemory').get('watchFiles')) return;
   const excludes = vscode.workspace.getConfiguration('agentMemory').get('watchExclude') || [];
   for (const current of enabledProjects) {
-    const pattern = new vscode.RelativePattern(vscode.Uri.file(current.root), '**/*');
+    const watchRoot = current.fsPath || current.root;
+    const pattern = new vscode.RelativePattern(vscode.Uri.file(watchRoot), '**/*');
     const watcher = vscode.workspace.createFileSystemWatcher(pattern);
     const onEvent = type => uri => {
-      const relative = path.relative(current.root,uri.fsPath);
+      const relative = path.relative(watchRoot,uri.fsPath);
       if (relative.startsWith('..') || /(^|[\\/])(\.git|node_modules|dist|build|coverage|\.next)([\\/]|$)/i.test(relative) || excludes.some(excluded => relative === excluded || relative.startsWith(excluded + path.sep))) return;
       const timerKey = `${current.id}\0${relative}`;
       clearTimeout(fileTimers.get(timerKey));
@@ -156,7 +157,7 @@ async function requireProject(options = {}) {
   if (enabledProjects.length === 1) return enabledProjects[0];
   if (options.pick) {
     const picked = await vscode.window.showQuickPick(
-      enabledProjects.map(p => ({ label: p.display_name, description: p.root, project: p })),
+      enabledProjects.map(p => ({ label: p.display_name, description: p.fsPath || p.root, project: p })),
       { title: options.title || 'Select project' }
     );
     if (!picked) return null;
@@ -368,7 +369,7 @@ async function activate(context) {
       targets = folders;
     } else {
       await refresh();
-      const enabledRoots = new Set(enabledProjects.map(p => canonicalPath(p.root)));
+      const enabledRoots = new Set(enabledProjects.map(p => canonicalPath(p.fsPath || p.root)));
       const selected = await vscode.window.showQuickPick(
         [
           { label:'Enable all local folders', description:`${folders.length} folders`, all:true },
@@ -386,18 +387,18 @@ async function activate(context) {
     const answer = await vscode.window.showInformationMessage(`Agent Memory MCP stores task summaries and Git state for ${targetSummary} in ${database}.`,{modal:true},'Enable');
     if (answer !== 'Enable') return;
     await refresh();
-    const alreadyEnabled = new Set(enabledProjects.map(p => canonicalPath(p.root)));
+    const alreadyEnabled = new Set(enabledProjects.map(p => canonicalPath(p.fsPath || p.root)));
     const newlyEnabled = [];
     try {
       for (const folder of targets) {
         const folderPath = folder.uri.fsPath;
         const enabled = await invoke('enable',{root:folderPath});
-        if (!alreadyEnabled.has(canonicalPath(enabled.root))) newlyEnabled.push(enabled);
+        if (!alreadyEnabled.has(canonicalPath(folderPath))) newlyEnabled.push({ project: enabled, fsPath: folderPath });
       }
       installHooks();
     } catch (error) {
-      for (const project of newlyEnabled) {
-        try { await invoke('disable',{root:project.root}); } catch {}
+      for (const entry of newlyEnabled) {
+        try { await invoke('disable',{root:entry.fsPath}); } catch {}
       }
       await refresh();
       throw error;
@@ -405,7 +406,7 @@ async function activate(context) {
     await refresh();
     if (targets.length === 1) {
       const targetRoot = canonicalPath(targets[0].uri.fsPath);
-      selectedProject = enabledProjects.find(p => canonicalPath(p.root) === targetRoot) || selectedProject;
+      selectedProject = enabledProjects.find(p => canonicalPath(p.fsPath || p.root) === targetRoot) || selectedProject;
       treeChanges.fire();
     }
     for (const folder of targets) {
@@ -427,7 +428,7 @@ async function activate(context) {
       const selected = await vscode.window.showQuickPick(
         [
           { label:'Disable all enabled folders', description:`${enabledProjects.length} folders`, all:true },
-          ...enabledProjects.map(project => ({ label:project.display_name, description:project.root, project }))
+          ...enabledProjects.map(project => ({ label:project.display_name, description:project.fsPath || project.root, project }))
         ],
         { title:'Disable Agent Memory MCP for workspace folders' }
       );
@@ -436,7 +437,7 @@ async function activate(context) {
     }
     let result = { remaining: 1 };
     for (const target of targets) {
-      result = await invoke('disable',{root:target.root});
+      result = await invoke('disable',{root:target.fsPath || target.root});
     }
     if (targets.length && !result.remaining && fs.existsSync(hookPath()) && ownsHook(hookPath())) fs.unlinkSync(hookPath());
     await refresh();
@@ -449,7 +450,7 @@ async function activate(context) {
     let totalCommits = 0;
     let totalManifests = 0;
     for (const p of enabledProjects) {
-      const result = await invoke('sync',syncOptions(p.root));
+      const result = await invoke('sync',syncOptions(p.fsPath || p.root));
       totalCommits += result.new_commits || 0;
       totalManifests += result.manifests?.length || 0;
     }
