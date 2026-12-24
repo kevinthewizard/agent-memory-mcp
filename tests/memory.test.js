@@ -283,3 +283,178 @@ test('다국어 로컬 모델이 한국어 기록을 영어 질의로 검색한�
     assert.ok(hits[0].score>0.35);
   } finally { db.close(); fs.rmSync(dir,{recursive:true,force:true}); }
 });
+
+test('MCP stdio 서버는 AGENT_MEMORY_PROJECTS로 다중 프로젝트를 허용하고 격리한다', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'agent-mcp-multi-'));
+  const rootA = path.join(dir,'frontend');
+  const rootB = path.join(dir,'backend');
+  const rootOther = path.join(dir,'other');
+  fs.mkdirSync(rootA); fs.mkdirSync(rootB); fs.mkdirSync(rootOther);
+  const file = path.join(dir,'memory.sqlite');
+  const db = core.open(file);
+  const projectA = core.enable(db,rootA);
+  const projectB = core.enable(db,rootB);
+  const projectOther = core.enable(db,rootOther);
+  db.close();
+  const transport = new StdioClientTransport({
+    command:process.execPath,
+    args:[path.join(__dirname,'..','src','mcp-server.js')],
+    env:{...process.env,AGENT_MEMORY_DB:file,AGENT_MEMORY_PROJECTS:JSON.stringify([projectA.id,projectB.id])}
+  });
+  const client = new Client({name:'test-multi',version:'1.0.0'});
+  try {
+    await client.connect(transport);
+    const saveA = await client.callTool({name:'remember',arguments:{project_id:projectA.id,scope:'project',kind:'preference',source_type:'explicit',text:'프론트엔드 전용 규칙'}});
+    const saveB = await client.callTool({name:'remember',arguments:{project_id:projectB.id,scope:'project',kind:'preference',source_type:'explicit',text:'백엔드 전용 규칙'}});
+    assert.equal(saveA.isError,undefined);
+    assert.equal(saveB.isError,undefined);
+    const ctxA = await client.callTool({name:'get_context',arguments:{project_id:projectA.id}});
+    const ctxB = await client.callTool({name:'get_context',arguments:{project_id:projectB.id}});
+    assert.match(ctxA.content[0].text,/프론트엔드 전용 규칙/);
+    assert.doesNotMatch(ctxA.content[0].text,/백엔드 전용 규칙/);
+    assert.match(ctxB.content[0].text,/백엔드 전용 규칙/);
+    assert.doesNotMatch(ctxB.content[0].text,/프론트엔드 전용 규칙/);
+    const denied = await client.callTool({name:'get_context',arguments:{project_id:projectOther.id}});
+    assert.equal(denied.isError,true);
+    const hookDb = core.open(file);
+    try {
+      const hookOutside = core.runHook(hookDb,'sessionStart',{cwd:dir,sessionId:'outside-session'});
+      assert.deepEqual(hookOutside,{});
+      const hookA = core.runHook(hookDb,'sessionStart',{cwd:rootA,sessionId:'inside-a'});
+      assert.match(hookA.additionalContext,new RegExp(`project_id=${projectA.id}`));
+    } finally { hookDb.close(); }
+  } finally {
+    await client.close();
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+test('다중 폴더 워크스페이스에서 Enable/Disable/실패 롤백이 동작한다', async () => {
+  const Module = require('node:module');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'agent-ext-multi-'));
+  const home = path.join(dir,'home');
+  const copilotHome = path.join(dir,'copilot');
+  const folderA = path.join(dir,'frontend');
+  const folderB = path.join(dir,'backend');
+  fs.mkdirSync(home,{recursive:true});
+  fs.mkdirSync(path.join(copilotHome,'hooks'),{recursive:true});
+  fs.mkdirSync(folderA,{recursive:true});
+  fs.mkdirSync(folderB,{recursive:true});
+
+  const runtimeDir = path.join(home,'runtime','1.1.0');
+  fs.mkdirSync(path.join(runtimeDir,'src'),{recursive:true});
+  fs.mkdirSync(path.join(runtimeDir,'node_modules'),{recursive:true});
+  fs.copyFileSync(path.join(__dirname,'..','src','cli.js'),path.join(runtimeDir,'src','cli.js'));
+  fs.copyFileSync(path.join(__dirname,'..','src','core.js'),path.join(runtimeDir,'src','core.js'));
+  fs.symlinkSync(path.join(__dirname,'..','node_modules','better-sqlite3'),path.join(runtimeDir,'node_modules','better-sqlite3'),'junction');
+  const nodeName = process.platform === 'win32' ? 'node.exe' : 'node';
+  fs.copyFileSync(process.execPath,path.join(runtimeDir,nodeName));
+  fs.writeFileSync(path.join(runtimeDir,'ready'),'1.1.0');
+
+  const commands = new Map();
+  let mcpProvider = null;
+  let quickPickChoice = items => items[0];
+  let modalChoice = 'Enable';
+  const errors = [];
+  const disposables = [];
+  const workspaceFolders = [
+    { name:'frontend', uri:{ scheme:'file', fsPath:folderA } },
+    { name:'backend', uri:{ scheme:'file', fsPath:folderB } },
+    { name:'remote', uri:{ scheme:'vscode-remote', fsPath:'/remote/app' } }
+  ];
+  class FakeEventEmitter {
+    constructor() { this.listeners = []; }
+    get event() { return listener => { this.listeners.push(listener); return { dispose() {} }; }; }
+    fire(data) { for (const listener of this.listeners) listener(data); }
+  }
+  const fakeVscode = {
+    EventEmitter: FakeEventEmitter,
+    RelativePattern: class { constructor(base,pattern) { this.base=base; this.pattern=pattern; } },
+    Uri: { file: fsPath => ({ scheme:'file', fsPath }) },
+    McpStdioServerDefinition: class { constructor(label,command,args,env,version) { Object.assign(this,{label,command,args,env,version}); } },
+    TreeItem: class { constructor(label,state) { this.label=label; this.collapsibleState=state; } },
+    ThemeIcon: class { constructor(id) { this.id=id; } },
+    TreeItemCollapsibleState: { Collapsed:1, Expanded:2, None:0 },
+    workspace: {
+      workspaceFolders,
+      getConfiguration: () => ({ get: key => ({ watchFiles:false, watchExclude:[], collectGit:false, retentionDays:30, enableSemantic:false })[key] }),
+      onDidChangeWorkspaceFolders: () => ({ dispose() {} }),
+      onDidChangeConfiguration: () => ({ dispose() {} }),
+      createFileSystemWatcher: () => ({ onDidCreate() {}, onDidChange() {}, onDidDelete() {}, dispose() {} })
+    },
+    window: {
+      createOutputChannel: () => ({ appendLine() {}, dispose() {} }),
+      registerTreeDataProvider: () => ({ dispose() {} }),
+      showInformationMessage: async () => modalChoice,
+      showErrorMessage: async message => { errors.push(message); },
+      showWarningMessage: async () => {},
+      showQuickPick: async items => quickPickChoice(items)
+    },
+    commands: {
+      registerCommand: (id,fn) => { commands.set(id,fn); return { dispose() {} }; },
+      executeCommand: async () => {}
+    },
+    lm: {
+      registerMcpServerDefinitionProvider: (_id,provider) => { mcpProvider = provider; return { dispose() {} }; }
+    }
+  };
+
+  const prevHome = process.env.AGENT_MEMORY_HOME;
+  const prevCopilot = process.env.COPILOT_HOME;
+  const prevResolve = Module._resolveFilename;
+  process.env.AGENT_MEMORY_HOME = home;
+  process.env.COPILOT_HOME = copilotHome;
+  Module._resolveFilename = function(request,parent,isMain,options) {
+    if (request === 'vscode') return 'vscode';
+    return prevResolve.call(this,request,parent,isMain,options);
+  };
+  const prevCache = require.cache.vscode;
+  require.cache.vscode = { id:'vscode', filename:'vscode', loaded:true, exports:fakeVscode };
+  delete require.cache[require.resolve('../src/extension')];
+
+  try {
+    const ext = require('../src/extension');
+    const context = { extensionPath:path.join(__dirname,'..'), extension:{ packageJSON:{ version:'1.1.0' } }, subscriptions:disposables };
+    await ext.activate(context);
+
+    // Enable only frontend first.
+    quickPickChoice = items => items.find(item => item.label === 'frontend');
+    await commands.get('agentMemory.enable')();
+    assert.equal(errors.length,0);
+    let defs = mcpProvider.provideMcpServerDefinitions();
+    assert.equal(defs.length,1);
+    assert.equal(JSON.parse(defs[0].env.AGENT_MEMORY_PROJECTS).length,1);
+
+    // Simulate unmanaged hook file so enabling backend fails and rolls back ONLY backend.
+    fs.writeFileSync(path.join(copilotHome,'hooks','agent-memory.json'),JSON.stringify({version:1,hooks:{custom:[]}}));
+    quickPickChoice = items => items.find(item => item.label === 'backend');
+    await commands.get('agentMemory.enable')();
+    assert.equal(errors.length,1);
+    defs = mcpProvider.provideMcpServerDefinitions();
+    assert.equal(defs.length,1);
+    assert.equal(JSON.parse(defs[0].env.AGENT_MEMORY_PROJECTS).length,1);
+
+    // Restore valid hook and enable all local folders.
+    fs.unlinkSync(path.join(copilotHome,'hooks','agent-memory.json'));
+    quickPickChoice = items => items.find(item => item.label === 'Enable all local folders');
+    await commands.get('agentMemory.enable')();
+    defs = mcpProvider.provideMcpServerDefinitions();
+    assert.equal(defs.length,1);
+    assert.equal(JSON.parse(defs[0].env.AGENT_MEMORY_PROJECTS).length,2);
+
+    // Disable only backend; frontend remains enabled.
+    quickPickChoice = items => items.find(item => item.label === 'backend');
+    await commands.get('agentMemory.disable')();
+    defs = mcpProvider.provideMcpServerDefinitions();
+    assert.equal(defs.length,1);
+    assert.equal(JSON.parse(defs[0].env.AGENT_MEMORY_PROJECTS).length,1);
+  } finally {
+    for (const d of disposables) d?.dispose?.();
+    Module._resolveFilename = prevResolve;
+    if (prevCache) require.cache.vscode = prevCache; else delete require.cache.vscode;
+    if (prevHome === undefined) delete process.env.AGENT_MEMORY_HOME; else process.env.AGENT_MEMORY_HOME = prevHome;
+    if (prevCopilot === undefined) delete process.env.COPILOT_HOME; else process.env.COPILOT_HOME = prevCopilot;
+    delete require.cache[require.resolve('../src/extension')];
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});

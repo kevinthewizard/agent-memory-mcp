@@ -104,7 +104,8 @@ as incomplete until the call succeeds.
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
 | Enable command not in the palette | Extension not installed or not activated; VS Code older than 1.143 | Install, reload the window, check the version |
-| "Open exactly one local folder." | Multi-root or non-local workspace | Open a single local folder |
+| "Open at least one local folder." | No local folder open (empty or non-local workspace) | Open one or more local folders |
+| No context block in a multi-root workspace | Hook `cwd` is outside any enabled folder | Start the session inside an enabled folder, or pass the enabled folder's `project_id` |
 | "Run Enable for Workspace first." | Workspace not enabled | Ask the user to enable it |
 | Tools missing after Enable | MCP server not started or enabled for this session | **MCP: List Servers**, then a new session or window reload |
 | No context block at session start | Session began before Enable, or the hook file is missing | New session; re-run Enable |

@@ -5,6 +5,7 @@ tests/**
 package-lock.json
 scripts/**
 .github/**
+.venv/**
 runtime/model/**
 node_modules/**
 !/runtime/node_modules/**

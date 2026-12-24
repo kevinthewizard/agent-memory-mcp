@@ -8,10 +8,12 @@ const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { dashboardHtml } = require('./dashboard');
 
-let runtime, database, activeProject, output;
+let runtime, database, output;
+let enabledProjects = [];
+let selectedProject = null;
 const changes = new vscode.EventEmitter();
 const treeChanges = new vscode.EventEmitter();
-let watcher;
+const watchers = new Map();
 let dashboardPanel;
 let dashboardTimer;
 let dashboardRequest = 0;
@@ -60,10 +62,21 @@ function invoke(command, input) {
     child.stdin.end(JSON.stringify(input || {}));
   });
 }
-function root() {
-  const folders = vscode.workspace.workspaceFolders || [];
-  if (folders.length !== 1 || folders[0].uri.scheme !== 'file') throw new Error('Open exactly one local folder.');
-  return folders[0].uri.fsPath;
+function localFolders() {
+  return (vscode.workspace.workspaceFolders || []).filter(folder => folder.uri.scheme === 'file');
+}
+function canonicalPath(value) {
+  try { return fs.realpathSync(value).replace(/[\\/]+$/, '').toLowerCase(); }
+  catch { return path.resolve(value).replace(/[\\/]+$/, '').toLowerCase(); }
+}
+function enabledProjectsKey(list = enabledProjects) {
+  return list.map(p => p.id).sort().join(',');
+}
+function disposeWatchers() {
+  for (const watcher of watchers.values()) watcher.dispose();
+  watchers.clear();
+  for (const timer of fileTimers.values()) clearTimeout(timer);
+  fileTimers.clear();
 }
 function hookPath() { return path.join(process.env.COPILOT_HOME || path.join(os.homedir(),'.copilot'),'hooks','agent-memory.json'); }
 function ownsHook(configPath) {
@@ -86,44 +99,72 @@ function installHooks() {
   fs.renameSync(temp,configPath);
 }
 function setEnabledContext() {
-  return vscode.commands.executeCommand('setContext','agentMemory.projectEnabled',!!activeProject);
+  return vscode.commands.executeCommand('setContext','agentMemory.projectEnabled',enabledProjects.length > 0);
+}
+async function findEnabledProjects() {
+  const folders = localFolders();
+  const byId = new Map();
+  for (const folder of folders) {
+    try {
+      const found = await invoke('find',{root:folder.uri.fsPath});
+      if (found && !byId.has(found.id)) byId.set(found.id, found);
+    } catch {}
+  }
+  return Array.from(byId.values());
 }
 async function refresh() {
-  const previous = activeProject?.id;
-  try { activeProject = await invoke('find',{root:root()}); } catch { activeProject = null; }
+  const previousKey = enabledProjectsKey();
+  const previousSelected = selectedProject?.id;
+  enabledProjects = await findEnabledProjects();
+  selectedProject = enabledProjects.find(p => p.id === previousSelected) || enabledProjects[0] || null;
   await setEnabledContext();
-  if (previous !== activeProject?.id) {
+  const nextKey = enabledProjectsKey();
+  if (previousKey !== nextKey) {
     configureWatcher();
     changes.fire();
+    treeChanges.fire();
+  } else if (previousSelected !== selectedProject?.id) {
     treeChanges.fire();
   }
 }
 function configureWatcher() {
-  if (watcher) watcher.dispose();
-  watcher = undefined;
-  for (const timer of fileTimers.values()) clearTimeout(timer);
-  fileTimers.clear();
-  if (!activeProject || !vscode.workspace.getConfiguration('agentMemory').get('watchFiles')) return;
-  const current = activeProject;
+  disposeWatchers();
+  if (!enabledProjects.length || !vscode.workspace.getConfiguration('agentMemory').get('watchFiles')) return;
   const excludes = vscode.workspace.getConfiguration('agentMemory').get('watchExclude') || [];
-  watcher = vscode.workspace.createFileSystemWatcher('**/*');
-  const onEvent = type => uri => {
-    const relative = path.relative(current.root,uri.fsPath);
-    if (relative.startsWith('..') || /(^|[\\/])(\.git|node_modules|dist|build|coverage|\.next)([\\/]|$)/i.test(relative) || excludes.some(excluded => relative === excluded || relative.startsWith(excluded + path.sep))) return;
-    clearTimeout(fileTimers.get(relative));
-    fileTimers.set(relative,setTimeout(() => {
-      fileTimers.delete(relative);
-      invoke('fileEvent',{project_id:current.id,relative_path:relative,type}).catch(error => output.appendLine(error.message));
-    },500));
-  };
-  watcher.onDidCreate(onEvent('create'));
-  watcher.onDidChange(onEvent('change'));
-  watcher.onDidDelete(onEvent('delete'));
+  for (const current of enabledProjects) {
+    const pattern = new vscode.RelativePattern(vscode.Uri.file(current.root), '**/*');
+    const watcher = vscode.workspace.createFileSystemWatcher(pattern);
+    const onEvent = type => uri => {
+      const relative = path.relative(current.root,uri.fsPath);
+      if (relative.startsWith('..') || /(^|[\\/])(\.git|node_modules|dist|build|coverage|\.next)([\\/]|$)/i.test(relative) || excludes.some(excluded => relative === excluded || relative.startsWith(excluded + path.sep))) return;
+      const timerKey = `${current.id}\0${relative}`;
+      clearTimeout(fileTimers.get(timerKey));
+      fileTimers.set(timerKey,setTimeout(() => {
+        fileTimers.delete(timerKey);
+        invoke('fileEvent',{project_id:current.id,relative_path:relative,type}).catch(error => output.appendLine(error.message));
+      },500));
+    };
+    watcher.onDidCreate(onEvent('create'));
+    watcher.onDidChange(onEvent('change'));
+    watcher.onDidDelete(onEvent('delete'));
+    watchers.set(current.id, watcher);
+  }
 }
-async function requireProject() {
+async function requireProject(options = {}) {
   await refresh();
-  if (!activeProject) throw new Error('Agent Memory MCP: Run Enable for Workspace first.');
-  return activeProject;
+  if (!enabledProjects.length) throw new Error('Agent Memory MCP: Run Enable for Workspace first.');
+  if (enabledProjects.length === 1) return enabledProjects[0];
+  if (options.pick) {
+    const picked = await vscode.window.showQuickPick(
+      enabledProjects.map(p => ({ label: p.display_name, description: p.root, project: p })),
+      { title: options.title || 'Select project' }
+    );
+    if (!picked) return null;
+    selectedProject = picked.project;
+    treeChanges.fire();
+    return picked.project;
+  }
+  return selectedProject || enabledProjects[0];
 }
 async function showDocument(title,value) {
   const doc = await vscode.workspace.openTextDocument({ language:'json', content:JSON.stringify(value,null,2) });
@@ -169,9 +210,9 @@ function openDashboard(context) {
   panel.webview.html = dashboardHtml(panel.webview,context.extensionUri);
   dashboardTimer = setInterval(() => { if (dashboardPanel?.visible) void updateDashboard(); },5000);
 }
-function syncOptions() {
+function syncOptions(targetRoot) {
   const settings=vscode.workspace.getConfiguration('agentMemory');
-  return {root:root(),collect_git:settings.get('collectGit'),retention_days:settings.get('retentionDays')};
+  return {root:targetRoot,collect_git:settings.get('collectGit'),retention_days:settings.get('retentionDays')};
 }
 
 async function activate(context) {
@@ -203,21 +244,22 @@ async function activate(context) {
   }
   const provider = vscode.lm.registerMcpServerDefinitionProvider('agentMemory',{
     onDidChangeMcpServerDefinitions:changes.event,
-    provideMcpServerDefinitions:() => activeProject ? [new vscode.McpStdioServerDefinition('agentMemory',runtime.node,[path.join(runtime.root,'src','mcp-server.js')],{AGENT_MEMORY_DB:database,AGENT_MEMORY_PROJECT:activeProject.id,AGENT_MEMORY_MODEL:semanticModel},version)] : []
+    provideMcpServerDefinitions:() => enabledProjects.length ? [new vscode.McpStdioServerDefinition('agentMemory',runtime.node,[path.join(runtime.root,'src','mcp-server.js')],{AGENT_MEMORY_DB:database,AGENT_MEMORY_PROJECTS:JSON.stringify(enabledProjects.map(p => p.id)),AGENT_MEMORY_PROJECT:(selectedProject || enabledProjects[0]).id,AGENT_MEMORY_MODEL:semanticModel},version)] : []
   });
   context.subscriptions.push(provider);
   const tree = {
     onDidChangeTreeData: treeChanges.event,
     getTreeItem(element) { return element; },
     async getChildren(element) {
-      if (!activeProject) {
+      if (!enabledProjects.length) {
         const enable = new vscode.TreeItem('Enable for Workspace');
         enable.iconPath = new vscode.ThemeIcon('plug');
         enable.description = 'Agent Memory MCP';
         enable.command = {title:'Enable for Workspace',command:'agentMemory.enable'};
         return [enable];
       }
-      const data = await invoke('dashboard',{project_id:activeProject.id});
+      const current = selectedProject || enabledProjects[0];
+      const data = await invoke('dashboard',{project_id:current.id});
       const counts={active_memories:0,pending_memories:0,open_work:0,overdue_work:0,...(data?.counts || {}),attention:Number(data?.counts?.attention || 0)};
       const attention={pending_memories:Number(data?.attention?.pending_memories || 0),overdue_work:Number(data?.attention?.overdue_work || 0),expiring_soon:Number(data?.attention?.expiring_soon || 0),missing_verification:Number(data?.attention?.missing_verification || 0)};
       const workItems=Array.isArray(data?.work_items)?data.work_items:[];
@@ -238,6 +280,7 @@ async function activate(context) {
         memories.iconPath = new vscode.ThemeIcon('notebook');
         const project = new vscode.TreeItem('Project',vscode.TreeItemCollapsibleState.Collapsed);
         project.iconPath = new vscode.ThemeIcon('folder');
+        if (enabledProjects.length > 1) project.description = current.display_name;
         return [resume,attention,work,memories,project];
       }
       if (element.label === 'Resume') {
@@ -294,6 +337,7 @@ async function activate(context) {
       }
       if (element.label === 'Project') {
         const actions = [
+          ...(enabledProjects.length > 1 ? [['Switch project','arrow-swap','agentMemory.selectProject']] : []),
           ['Sync project','refresh','agentMemory.sync'],
           ['Import history','history','agentMemory.importHistory'],
           ['Show dashboard','dashboard','agentMemory.dashboard'],
@@ -311,43 +355,114 @@ async function activate(context) {
   };
   context.subscriptions.push(vscode.window.registerTreeDataProvider('agentMemory.dashboard',tree));
   const command = (name,fn) => context.subscriptions.push(vscode.commands.registerCommand('agentMemory.'+name,async () => { try { await fn(); } catch(error) { output.appendLine(error.stack || String(error)); vscode.window.showErrorMessage(`Agent Memory MCP: ${error.message}`); } }));
+  command('selectProject',async () => {
+    const picked = await requireProject({pick:true,title:'Switch active project'});
+    if (!picked) return;
+    if (dashboardPanel) await updateDashboard(true);
+  });
   command('enable',async () => {
-    const folder = root();
-    const answer = await vscode.window.showInformationMessage(`Agent Memory MCP stores task summaries and Git state for ${folder} in ${database}.`,{modal:true},'Enable');
+    const folders = localFolders();
+    if (!folders.length) throw new Error('Open at least one local folder.');
+    let targets;
+    if (folders.length === 1) {
+      targets = folders;
+    } else {
+      await refresh();
+      const enabledRoots = new Set(enabledProjects.map(p => canonicalPath(p.root)));
+      const selected = await vscode.window.showQuickPick(
+        [
+          { label:'Enable all local folders', description:`${folders.length} folders`, all:true },
+          ...folders.map(folder => {
+            const isEnabled = enabledRoots.has(canonicalPath(folder.uri.fsPath));
+            return { label:folder.name, description:isEnabled ? `${folder.uri.fsPath} · enabled` : folder.uri.fsPath, folder };
+          })
+        ],
+        { title:'Enable Agent Memory MCP for workspace folders' }
+      );
+      if (!selected) return;
+      targets = selected.all ? folders : [selected.folder];
+    }
+    const targetSummary = targets.length === 1 ? targets[0].uri.fsPath : `${targets.length} local folders`;
+    const answer = await vscode.window.showInformationMessage(`Agent Memory MCP stores task summaries and Git state for ${targetSummary} in ${database}.`,{modal:true},'Enable');
     if (answer !== 'Enable') return;
-    activeProject = await invoke('enable',{root:folder});
+    await refresh();
+    const alreadyEnabled = new Set(enabledProjects.map(p => canonicalPath(p.root)));
+    const newlyEnabled = [];
     try {
+      for (const folder of targets) {
+        const folderPath = folder.uri.fsPath;
+        const enabled = await invoke('enable',{root:folderPath});
+        if (!alreadyEnabled.has(canonicalPath(enabled.root))) newlyEnabled.push(enabled);
+      }
       installHooks();
     } catch (error) {
-      await invoke('disable',{root:folder});
-      activeProject=null;
-      await setEnabledContext();
-      configureWatcher();
-      changes.fire();
-      treeChanges.fire();
+      for (const project of newlyEnabled) {
+        try { await invoke('disable',{root:project.root}); } catch {}
+      }
+      await refresh();
       throw error;
     }
-    await setEnabledContext();
-    await invoke('sync',syncOptions());
-    configureWatcher();
-    changes.fire();
-    treeChanges.fire();
+    await refresh();
+    if (targets.length === 1) {
+      const targetRoot = canonicalPath(targets[0].uri.fsPath);
+      selectedProject = enabledProjects.find(p => canonicalPath(p.root) === targetRoot) || selectedProject;
+      treeChanges.fire();
+    }
+    for (const folder of targets) {
+      await invoke('sync',syncOptions(folder.uri.fsPath));
+    }
+    await refresh();
+    if (dashboardPanel) await updateDashboard(true);
     vscode.window.showInformationMessage('Agent Memory MCP is enabled. Restart or start a new Copilot session to use it.');
   });
   command('disable',async () => {
-    const result = await invoke('disable',{root:root()});
-    if (!result.remaining && fs.existsSync(hookPath()) && ownsHook(hookPath())) fs.unlinkSync(hookPath());
     await refresh();
+    let targets;
+    if (!enabledProjects.length) {
+      if (!localFolders().length) throw new Error('Open at least one local folder.');
+      targets = [];
+    } else if (enabledProjects.length === 1) {
+      targets = enabledProjects;
+    } else {
+      const selected = await vscode.window.showQuickPick(
+        [
+          { label:'Disable all enabled folders', description:`${enabledProjects.length} folders`, all:true },
+          ...enabledProjects.map(project => ({ label:project.display_name, description:project.root, project }))
+        ],
+        { title:'Disable Agent Memory MCP for workspace folders' }
+      );
+      if (!selected) return;
+      targets = selected.all ? enabledProjects : [selected.project];
+    }
+    let result = { remaining: 1 };
+    for (const target of targets) {
+      result = await invoke('disable',{root:target.root});
+    }
+    if (targets.length && !result.remaining && fs.existsSync(hookPath()) && ownsHook(hookPath())) fs.unlinkSync(hookPath());
+    await refresh();
+    if (dashboardPanel) await updateDashboard(true);
     vscode.window.showInformationMessage('Agent Memory MCP was disabled for this workspace.');
   });
   command('sync',async () => {
-    const p=await requireProject();
-    const result=await invoke('sync',syncOptions());
+    await refresh();
+    if (!enabledProjects.length) throw new Error('Agent Memory MCP: Run Enable for Workspace first.');
+    let totalCommits = 0;
+    let totalManifests = 0;
+    for (const p of enabledProjects) {
+      const result = await invoke('sync',syncOptions(p.root));
+      totalCommits += result.new_commits || 0;
+      totalManifests += result.manifests?.length || 0;
+    }
     await refresh();
     treeChanges.fire();
     if (dashboardPanel) await updateDashboard(true);
-    const commitText=result.new_commits === 1 ? '1 new commit' : `${result.new_commits} new commits`;
-    vscode.window.showInformationMessage(`Agent Memory MCP synced ${p.display_name}: ${commitText}; ${result.manifests.length} manifest${result.manifests.length === 1 ? '' : 's'} found.`);
+    if (enabledProjects.length === 1) {
+      const commitText = totalCommits === 1 ? '1 new commit' : `${totalCommits} new commits`;
+      vscode.window.showInformationMessage(`Agent Memory MCP synced ${enabledProjects[0].display_name}: ${commitText}; ${totalManifests} manifest${totalManifests === 1 ? '' : 's'} found.`);
+    } else {
+      const commitText = totalCommits === 1 ? '1 new commit' : `${totalCommits} new commits`;
+      vscode.window.showInformationMessage(`Agent Memory MCP synced ${enabledProjects.length} folders: ${commitText}; ${totalManifests} manifest${totalManifests === 1 ? '' : 's'} found.`);
+    }
   });
   command('dashboard',async () => { await requireProject(); openDashboard(context); });
   command('continue',async () => {
@@ -370,7 +485,7 @@ async function activate(context) {
     await vscode.commands.executeCommand('workbench.action.chat.open',{query:prompt});
   });
   command('saveCheckpoint',async () => {
-    const p=await requireProject();
+    const p=await requireProject({pick:true,title:'Select project for checkpoint'}); if(!p)return;
     const issue=await vscode.window.showInputBox({prompt:'Issue key'}); if(!issue)return;
     const title=await vscode.window.showInputBox({prompt:'Work title'}); if(!title)return;
     const summary=await vscode.window.showInputBox({prompt:'Work summary'}); if(!summary)return;
@@ -381,7 +496,7 @@ async function activate(context) {
     vscode.window.showInformationMessage('Checkpoint saved.');
   });
   command('manage',async () => {
-    const p=await requireProject();
+    const p=await requireProject({pick:true,title:'Select project to manage memories'}); if(!p)return;
     const items=await invoke('list',{project_id:p.id});
     const selected=await vscode.window.showQuickPick(items.map(m=>({label:m.text,description:`${m.scope} · ${m.kind} · ${m.status}`,detail:`${m.source_type} · ${m.updated_at} · expires ${m.expires_at || 'never'}`,memory:m})),{placeHolder:'Select a memory to manage.'});
     if(!selected)return;
@@ -394,7 +509,7 @@ async function activate(context) {
     vscode.window.showInformationMessage('Memory updated.');
   });
   command('importHistory',async () => {
-    const p=await requireProject();
+    const p=await requireProject({pick:true,title:'Select project for history import'}); if(!p)return;
     const files=await vscode.window.showOpenDialog({canSelectMany:false,filters:{'JSON':['json']}}); if(!files?.length)return;
     const raw=await fs.promises.readFile(files[0].fsPath,'utf8');
     if(Buffer.byteLength(raw)>10*1024*1024) throw new Error('The import file must be 10 MB or smaller.');
@@ -424,9 +539,9 @@ async function activate(context) {
       changes.fire();
     }
   }));
-  context.subscriptions.push({dispose:() => { if(watcher) watcher.dispose(); clearInterval(dashboardTimer); for(const timer of fileTimers.values()) clearTimeout(timer); }});
+  context.subscriptions.push({dispose:() => { disposeWatchers(); clearInterval(dashboardTimer); }});
   await refresh();
-  if (activeProject && fs.existsSync(hookPath()) && ownsHook(hookPath())) installHooks();
+  if (enabledProjects.length && fs.existsSync(hookPath()) && ownsHook(hookPath())) installHooks();
 }
 function deactivate() {}
 module.exports = { activate, deactivate };

@@ -13,15 +13,15 @@ The database is local to the VS Code host. Remote hosts, containers, WSL, and SS
 
 ## Installation
 
-1. Install `agent-memory-mcp-win32-x64-1.0.0.vsix` or `agent-memory-mcp-linux-x64-1.0.0.vsix`.
-2. Open exactly one local workspace folder.
-3. Run **Agent Memory MCP: Enable for Workspace** from the Command Palette.
+1. Install `agent-memory-mcp-win32-x64-1.1.0.vsix` or `agent-memory-mcp-linux-x64-1.1.0.vsix`.
+2. Open one or more local workspace folders.
+3. Run **Agent Memory MCP: Enable for Workspace** from the Command Palette. In a multi-root workspace, choose a single local folder or **Enable all local folders**.
 4. Review the displayed storage location and confirm activation.
 5. Open a new Copilot session and enable the `agentMemory` MCP server when prompted.
 
 Use **MCP: List Servers** if a session cannot find the tools.
 
-The bundled usage instructions are loaded only while the current workspace is enabled. They are not loaded before you enable the workspace, after you disable it, or in a multi-root workspace.
+The bundled usage instructions are loaded while at least one local workspace folder is enabled. They are not loaded before enabling or after disabling all enabled folders. In a multi-root workspace, each enabled folder keeps its own isolated `project_id`; session-start hooks only inject context when the hook `cwd` is inside an enabled folder.
 
 ## Settings
 

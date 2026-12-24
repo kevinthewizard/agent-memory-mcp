@@ -5,14 +5,33 @@ const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio
 const { z } = require('zod');
 const core = require('./core');
 
+function parseAllowedProjects() {
+  const ids = new Set();
+  if (process.env.AGENT_MEMORY_PROJECTS) {
+    try {
+      const parsed = JSON.parse(process.env.AGENT_MEMORY_PROJECTS);
+      if (Array.isArray(parsed)) {
+        for (const id of parsed) if (typeof id === 'string' && id.trim()) ids.add(id.trim());
+      }
+    } catch {
+      for (const id of process.env.AGENT_MEMORY_PROJECTS.split(',')) if (id.trim()) ids.add(id.trim());
+    }
+  }
+  if (process.env.AGENT_MEMORY_PROJECT && process.env.AGENT_MEMORY_PROJECT.trim()) {
+    ids.add(process.env.AGENT_MEMORY_PROJECT.trim());
+  }
+  return ids;
+}
+
 async function main() {
-  if (!process.env.AGENT_MEMORY_DB || !process.env.AGENT_MEMORY_PROJECT) throw new Error('Project and database configuration are required.');
+  const allowedProjects = parseAllowedProjects();
+  if (!process.env.AGENT_MEMORY_DB || !allowedProjects.size) throw new Error('Project and database configuration are required.');
   const db = core.open(process.env.AGENT_MEMORY_DB);
   let semantic;
-  try { semantic = require('./semantic').createSemantic(db,process.env.AGENT_MEMORY_PROJECT,process.env.AGENT_MEMORY_MODEL); }
-  catch (error) { console.error(`Agent Memory MCP model: ${error.message}`); semantic = require('./semantic').createSemantic(db,process.env.AGENT_MEMORY_PROJECT); }
+  try { semantic = require('./semantic').createSemantic(db,Array.from(allowedProjects),process.env.AGENT_MEMORY_MODEL); }
+  catch (error) { console.error(`Agent Memory MCP model: ${error.message}`); semantic = require('./semantic').createSemantic(db,Array.from(allowedProjects)); }
   semantic.schedule();
-  const server = new McpServer({ name: 'agentMemory', version: '1.0.0' });
+  const server = new McpServer({ name: 'agentMemory', version: '1.1.0' });
   const projectId = z.string().uuid();
   const optionalDate = z.preprocess(value => value == null || value === '' ? undefined : value, z.string().optional());
   const optionalId = z.preprocess(value => value == null || value === '' ? undefined : value, z.string().uuid().optional());
@@ -22,7 +41,7 @@ async function main() {
   function handle(fn) {
     return async args => {
       try {
-        if (args.project_id !== process.env.AGENT_MEMORY_PROJECT) throw new core.MemoryError('PROJECT_NOT_ENABLED', 'This project is not the active workspace project.');
+        if (!allowedProjects.has(args.project_id)) throw new core.MemoryError('PROJECT_NOT_ENABLED', 'This project is not the active workspace project.');
         const normalized = {...args};
         for (const field of ['expires_at','valid_from','supersedes_id','session_id','work_item_id','issue_key','title','due_at','status','decisions','files','verification','next_steps']) {
           if (normalized[field] == null || normalized[field] === '') delete normalized[field];
@@ -37,8 +56,8 @@ async function main() {
   server.registerTool('get_context', { description:'Retrieve active user instructions and project work history.', inputSchema:{ project_id:projectId, task_hint:z.string().optional() } }, handle(args => core.context(db,args.project_id,args.task_hint)));
   server.registerTool('search_history', { description:'Search checkpoints by issue key, work description, or file path.', inputSchema:{ project_id:projectId, query:z.string().min(1), issue_key:z.string().optional(), limit:z.number().int().min(1).max(50).optional() } }, handle(async args => {
     const found=core.search(db,args);
-    semantic.schedule();
-    const semanticHits=await semantic.search(args.query);
+    semantic.schedule(args.project_id);
+    const semanticHits=await semantic.search(args.query,args.project_id);
     if (semanticHits.length) {
       const ids=new Set(found.results.map(row=>row.id));
       for (const hit of semanticHits.filter(hit=>hit.type==='checkpoint' && hit.score>=0.35 && !ids.has(hit.id))) {
@@ -55,8 +74,8 @@ async function main() {
     }
     return found;
   }));
-  server.registerTool('remember', { description:'Store a user preference or time-limited instruction. Omit expires_at and valid_from for durable memories.', inputSchema:{ project_id:projectId, kind:z.enum(['preference','instruction']), text:z.string().min(1), scope:z.enum(['user','project']), source_type:z.enum(['explicit','inferred']), session_id:optionalId, valid_from:optionalDate, expires_at:optionalDate, supersedes_id:optionalId } }, handle(args => { const result=core.remember(db,args); semantic.schedule(); return result; }));
-  server.registerTool('save_checkpoint', { description:'Save work decisions, verification, and next steps. Work-item fields are optional: existing work_item_id takes priority; otherwise issue_key and title form a work item, or title/summary creates a stable checkpoint work item. Reuse the same idempotency_key when retrying.', inputSchema:{ project_id:projectId, work_item_id:optionalId, issue_key:optionalText, title:optionalText, session_id:z.string().uuid(), summary:z.string().min(1), decisions:optionalArray, files:optionalArray, verification:optionalArray, next_steps:optionalArray, idempotency_key:z.string().uuid(), due_at:optionalDate, status:optionalStatus } }, handle(args => { const result=core.checkpoint(db,args); semantic.schedule(); return result; }));
+  server.registerTool('remember', { description:'Store a user preference or time-limited instruction. Omit expires_at and valid_from for durable memories.', inputSchema:{ project_id:projectId, kind:z.enum(['preference','instruction']), text:z.string().min(1), scope:z.enum(['user','project']), source_type:z.enum(['explicit','inferred']), session_id:optionalId, valid_from:optionalDate, expires_at:optionalDate, supersedes_id:optionalId } }, handle(args => { const result=core.remember(db,args); semantic.schedule(args.project_id); return result; }));
+  server.registerTool('save_checkpoint', { description:'Save work decisions, verification, and next steps. Work-item fields are optional: existing work_item_id takes priority; otherwise issue_key and title form a work item, or title/summary creates a stable checkpoint work item. Reuse the same idempotency_key when retrying.', inputSchema:{ project_id:projectId, work_item_id:optionalId, issue_key:optionalText, title:optionalText, session_id:z.string().uuid(), summary:z.string().min(1), decisions:optionalArray, files:optionalArray, verification:optionalArray, next_steps:optionalArray, idempotency_key:z.string().uuid(), due_at:optionalDate, status:optionalStatus } }, handle(args => { const result=core.checkpoint(db,args); semantic.schedule(args.project_id); return result; }));
   await server.connect(new StdioServerTransport());
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

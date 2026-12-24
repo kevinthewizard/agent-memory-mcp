@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+- Support multi-root workspaces in **Agent Memory MCP: Enable for Workspace** with a QuickPick to enable a single local folder or all local folders.
+- Isolate each enabled folder with its own `project_id`, file-system watcher, and disable/sync selection while keeping a single shared MCP server via `AGENT_MEMORY_PROJECTS` (with `AGENT_MEMORY_PROJECT` backward compatibility).
+- Share one local semantic model extractor across enabled projects in the MCP server with per-project indexing and search.
+- Add **Agent Memory MCP: Switch Active Project** (`agentMemory.selectProject`) and a sidebar **Switch project** action when multiple folders are enabled.
+- Roll back only newly enabled folders if hook installation fails during Enable.
+- Exclude `.venv/**` from packaged VSIX files.
+- Update documentation and agent skill instructions for multi-root workspace behavior and hook `cwd` boundaries.
+
 ## 1.0.1
 
 - Exclude completed work checkpoints from Resume and missing-verification attention.
